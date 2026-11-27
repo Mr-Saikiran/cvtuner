@@ -14,3 +14,4 @@ export * from "./metrics";
 export * from "./ats";
 export * from "./jobsearch";
 export * from "./pdfLayout";
+export * from "./assist";

@@ -6,6 +6,7 @@ import { containsTerm } from "./text";
 import type { Voice } from "./voice";
 
 export type ProviderId =
+  | "server"
   | "anthropic"
   | "openai"
   | "gemini"
@@ -32,6 +33,8 @@ export interface ProviderInfo {
 }
 
 export const PROVIDERS: ProviderInfo[] = [
+  // the AI the site operator configured on the server; needs no key from the user
+  { id: "server", name: "CVTuner AI (built in)", baseUrl: "", defaultModel: "", free: "yes", keyUrl: "", note: "No key needed. Provided by this site." },
   { id: "gemini", name: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", defaultModel: "gemini-2.5-flash", free: "yes", keyUrl: "https://aistudio.google.com/apikey", note: "Free tier with daily limits." },
   { id: "groq", name: "Groq", baseUrl: "https://api.groq.com/openai/v1", defaultModel: "llama-3.3-70b-versatile", free: "yes", keyUrl: "https://console.groq.com/keys", note: "Free tier, very fast open models." },
   { id: "openrouter", name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", defaultModel: "meta-llama/llama-3.3-70b-instruct:free", free: "some-models", keyUrl: "https://openrouter.ai/keys", note: "One key for hundreds of models; ids ending in :free cost nothing." },

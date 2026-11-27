@@ -8,7 +8,27 @@ The app is a Next.js project in `apps/web`, built with `basePath: "/cvtuner"`. E
 2. Set **Root Directory** to `apps/web`. Vercel then finds Next.js and pnpm on its own. Leave the build and install commands as they are.
 3. Deploy. The app opens at `https://<project>.vercel.app/cvtuner`. The bare domain `/` redirects there.
 
-No environment variables are needed for Phase 1.
+### Turn on the built-in AI (recommended)
+
+With this set, every visitor gets AI tailoring and the resume assistant without bringing a key. In Vercel → cvtuner → Settings → Environment Variables, add **one** of these:
+
+| Variable | Value |
+|---|---|
+| `ANTHROPIC_API_KEY` | your Claude API key from console.anthropic.com. Uses `claude-opus-5-5` |
+| `CVTUNER_AI_PROVIDER` + `CVTUNER_AI_KEY` | any other provider: `gemini`, `groq`, `openrouter`, `mistral`, `cerebras`, `openai`, `deepseek`, `xai` |
+
+Optional settings:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CVTUNER_AI_MODEL` | `claude-opus-5-5` | Model to use. For a cheaper Claude, use `claude-sonnet-5-5` or `claude-haiku-5-5`. |
+| `CVTUNER_AI_HOURLY_LIMIT` | `40` | Requests per visitor per hour. It caps bursts on each server instance; it is not a total budget. |
+
+Redeploy after adding them. Visitors who add their own key in Settings use that instead.
+
+You pay for every request made on the site's key. A tailoring run with Claude Opus 5.5 is roughly 6–10K input and 1–3K output tokens, about $0.05–0.10 at $4/$20 per million tokens. Set a monthly spend limit in the Anthropic Console.
+
+Without any of these variables, the app asks each visitor for their own key and falls back to the rule engine.
 
 ## 2. Serve it at techswitch.in/cvtuner
 

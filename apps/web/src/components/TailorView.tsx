@@ -10,7 +10,6 @@ import {
   DOC_LANGUAGES,
   extractJson,
   newId,
-  providerInfo,
   SAMPLE_JD,
   tailor,
   validateAiTailor,
@@ -20,10 +19,11 @@ import {
   type Suggestion,
 } from "@cvtuner/core";
 import { useEffect, useMemo, useState } from "react";
-import { activeModel, aiChat, aiReady, fetchJob } from "@/lib/ai";
+import { aiChat, fetchJob, useAi as useAiState } from "@/lib/ai";
 import { INCOMING_KEY, useDraftJd, type SavedJob, type Settings } from "@/lib/store";
 import { TEMPLATES } from "@cvtuner/render";
 import { AtsCard } from "./AtsCard";
+import { Assistant } from "./Assistant";
 import { CoverLetterCard } from "./CoverLetterCard";
 import { PortalHelp } from "./PortalHelp";
 import { JdHighlight } from "./JdHighlight";
@@ -68,7 +68,8 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
   const [autoEvidence, setAutoEvidence] = useState<Record<string, string>>({});
   const [pages, setPages] = useState<number | undefined>(undefined);
 
-  const useAi = settings.engine === "ai" && aiReady(settings.ai);
+  const aiState_ = useAiState(settings);
+  const useAi = aiState_.on;
 
   // opening a saved job restores its JD, confirmations and line-by-line choices
   useEffect(() => {
@@ -78,6 +79,7 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
     setConfirmed(openJob.confirmedSkills);
     setLinkMeta({ url: openJob.url, title: openJob.title, company: openJob.company });
     setLetter(openJob.coverLetter);
+    setEdited(openJob.customResume ?? null);
     if (openJob.engine === "ai") {
       setAiRun({ jd: openJob.jd, voice: settings.voice, suggestions: openJob.suggestions, rejected: [], inferred: [], label: "saved AI version" });
       setOverrides({});
@@ -136,7 +138,10 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
     [baseSuggestions, overrides],
   );
 
-  const tuned = useMemo(() => applySuggestions(profile, suggestions), [profile, suggestions]);
+  const suggested = useMemo(() => applySuggestions(profile, suggestions), [profile, suggestions]);
+  /** edits made with the assistant to this job's version; the master profile stays as it is */
+  const [edited, setEdited] = useState<Resume | null>(null);
+  const tuned = edited ?? suggested;
   const protect = suggestions.flatMap((s) => (s.accepted && s.kind === "add-bullet" ? [s.text] : []));
   const keywords = result?.keywords.map((k) => k.name) ?? [];
   const title = linkMeta.title ?? aiCurrent?.jobTitle ?? result?.jd.title;
@@ -210,13 +215,13 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
         skillConfirm: settings.skillConfirm,
         suggestMetrics: settings.suggestMetrics,
       };
-      const reply = await aiChat(settings.ai, buildTailorPrompt(input));
+      const reply = await aiChat(aiState_.ai, buildTailorPrompt(input));
       const outcome = validateAiTailor(extractJson(reply), input, rule);
       if (outcome.inferred.length) {
         setConfirmed((prev) => [...new Set([...prev, ...outcome.inferred.map((i) => i.skill)])]);
         setAutoEvidence((prev) => ({ ...prev, ...Object.fromEntries(outcome.inferred.map((i) => [i.skill, `AI: “${i.evidence}”`])) }));
       }
-      setAiRun({ ...outcome, jd, voice: settings.voice, label: `${providerInfo(settings.ai.provider).name} · ${activeModel(settings.ai)}` });
+      setAiRun({ ...outcome, jd, voice: settings.voice, label: aiState_.label });
       setOverrides({});
       setAiState({ busy: false });
     } catch (e) {
@@ -227,6 +232,7 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
 
   const analyze = () => {
     setAnalyzed(draft);
+    setEdited(null);
     setMode("highlight");
     if (draft !== openJob?.jd) {
       setJobId(null);
@@ -271,6 +277,7 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
       suggestions,
       engine: aiCurrent ? "ai" : "rules",
       coverLetter: letter,
+      customResume: edited ?? undefined,
       score: result.score,
       status: openJob?.id === id ? openJob.status : "saved",
       appliedAt: openJob?.id === id ? openJob.appliedAt : undefined,
@@ -375,7 +382,7 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
           )}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
             <button type="button" className="text-muted text-xs underline-offset-2 hover:underline" onClick={onOpenSettings}>
-              {useAi ? `Writing with ${providerInfo(settings.ai.provider).name}` : `Rule engine${settings.engine === "ai" ? ", add an AI key in Settings" : ""}`}
+              {useAi ? `Writing with ${aiState_.label}` : aiState_.ready ? "Rule engine (AI is off in Settings)" : aiState_.loading ? "Checking for AI…" : "Rule engine · connect an AI for better results"}
             </button>
             <div className="flex flex-wrap gap-2">
               {!draft ? (
@@ -517,6 +524,15 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
               />
             </div>
 
+            <Assistant resume={tuned} onApply={setEdited} settings={settings} setSettings={setSettings} context="tune" jd={analyzed} />
+            {edited ? (
+              <p className="border-accent bg-accent-soft flex flex-wrap items-center justify-between gap-2 border-l-2 px-3 py-2 text-sm" role="status">
+                <span>This version has edits from the assistant. Ticking changes below won&apos;t affect it until you reset.</span>
+                <Button variant="ghost" onClick={() => setEdited(null)}>
+                  Reset edits
+                </Button>
+              </p>
+            ) : null}
             <div className={mobilePane === "preview" ? "" : "hidden lg:block"}>
               <Preview resume={tuned} maxPages={settings.maxPages} keywords={keywords} protect={protect} title={title} company={company} style={style} onPages={setPages} />
             </div>
@@ -546,6 +562,7 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
                 company={company}
                 settings={settings}
                 useAi={useAi}
+                ai={aiState_.ai}
                 value={letter}
                 onChange={setLetter}
               />

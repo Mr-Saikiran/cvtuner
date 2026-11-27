@@ -19,7 +19,30 @@ export class LlmError extends Error {
 }
 
 /** Claude models that accept the server-side refusal fallback ("default" routing). */
-const FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-sonnet-5-5"]);
+const FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-opus-5", "claude-fable-5-2", "claude-fable-5-1", "claude-sonnet-5-5"]);
+
+export interface ServerAi {
+  provider: Exclude<ProviderId, "server" | "custom">;
+  model: string;
+  apiKey: string;
+}
+
+/**
+ * The site's own AI, configured by the operator in the environment:
+ *   ANTHROPIC_API_KEY                       → Claude (model CVTUNER_AI_MODEL, default claude-opus-5-5)
+ *   CVTUNER_AI_PROVIDER + CVTUNER_AI_KEY    → any supported provider (gemini, groq, openai, …)
+ * Returns null when nothing is configured; the app then asks visitors for their own key.
+ */
+export function serverAi(): ServerAi | null {
+  const provider = (process.env.CVTUNER_AI_PROVIDER ?? "").trim() as ServerAi["provider"];
+  const key = (process.env.CVTUNER_AI_KEY ?? "").trim();
+  if (provider && key && provider !== ("custom" as string) && provider !== ("server" as string)) {
+    return { provider, apiKey: key, model: process.env.CVTUNER_AI_MODEL?.trim() || providerInfo(provider).defaultModel };
+  }
+  const anthropic = (process.env.ANTHROPIC_API_KEY ?? "").trim();
+  if (anthropic) return { provider: "anthropic", apiKey: anthropic, model: process.env.CVTUNER_AI_MODEL?.trim() || "claude-opus-5-5" };
+  return null;
+}
 
 export async function chat(req: LlmRequest): Promise<string> {
   if (req.provider === "anthropic") return anthropicChat(req);

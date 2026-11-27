@@ -4,6 +4,10 @@ Tune your resume to any job description, in any field. Exports **PDF and Word**,
 Live at **[techswitch.in/cvtuner](https://techswitch.in/cvtuner)**.
 
 ## For job seekers
+- **AI by default.** The site's built-in AI (Claude, set up once by the operator) tailors your resume and powers the assistant. No key needed. You can also bring your own key from any provider.
+- **Resume assistant.** Press **Ask AI** and say what you want in your own words: "make my bullets stronger", "I led a team of 5 at Wipro, add that", "tailor this to the job". Every change appears as before/after and you **Apply** or **Discard** it. Anything that names a skill your resume doesn't show is flagged.
+- **No resume yet?** Choose **Build it with AI**, describe your work in plain words, and you get a full resume.
+- **One-tap fixes** on every role: improve these bullets, add a bullet, shorten.
 - **Bring in a job three ways.** Paste the description, paste a link, or share it from your phone or the browser extension. Links from Greenhouse, Lever, Ashby, SmartRecruiters, Workable and most career pages (schema.org JobPosting) are fetched for you. For LinkedIn, Indeed and Naukri, which forbid automated access, CVTuner asks you to paste instead.
 - **Match and ATS check.** Each keyword is marked as in your resume or missing. An ATS readiness score covers keywords, job title, contact details, standard sections, dates, quantified results, bullet length, page count and layout.
 - **Confirming skills.** In Manual mode you tap each missing skill you really have. In Auto mode, CVTuner confirms only skills that a line of your resume proves; with AI, the model has to quote that line. Confirmed and job-relevant skills go to the top of your Skills section.

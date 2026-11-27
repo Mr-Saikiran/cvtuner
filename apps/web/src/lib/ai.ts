@@ -1,14 +1,72 @@
 "use client";
 
 import { providerInfo, type ChatMessage, type ProviderId } from "@cvtuner/core";
-import type { AiSettings } from "./store";
+import { useEffect, useState } from "react";
+import type { AiSettings, Settings } from "./store";
 
 export function activeModel(ai: AiSettings): string {
+  if (ai.provider === "server") return serverStatus?.model ?? "built in";
   return ai.models[ai.provider] || providerInfo(ai.provider).defaultModel;
 }
 
 export function aiReady(ai: AiSettings): boolean {
+  if (ai.provider === "server") return !!serverStatus?.available;
   return ai.provider === "custom" ? !!ai.customBaseUrl : !!ai.keys[ai.provider];
+}
+
+export interface ServerStatus {
+  available: boolean;
+  provider?: string;
+  model?: string;
+}
+
+let serverStatus: ServerStatus | null = null;
+let pending: Promise<ServerStatus> | null = null;
+
+/** Asks the site once whether it has its own AI. */
+export function loadServerStatus(): Promise<ServerStatus> {
+  pending ??= fetch("/cvtuner/api/ai")
+    .then((r) => r.json())
+    .then((d: { server?: ServerStatus }) => (serverStatus = d.server ?? { available: false }))
+    .catch(() => (serverStatus = { available: false }));
+  return pending;
+}
+
+export interface AiState {
+  /** the AI that will actually be called */
+  ai: AiSettings;
+  ready: boolean;
+  /** AI is on: the person didn't switch to the rule engine and an AI is reachable */
+  on: boolean;
+  /** e.g. "CVTuner AI (Claude)" or "Groq · llama-3.3-70b" */
+  label: string;
+  server: ServerStatus | null;
+  /** still checking whether the site has built-in AI */
+  loading: boolean;
+}
+
+/**
+ * AI is the default engine. The person's own key wins when they added one; otherwise the site's
+ * built-in AI; otherwise nothing, and the app asks for a key (or uses the rule engine).
+ */
+export function useAi(settings: Settings): AiState {
+  const [server, setServer] = useState<ServerStatus | null>(serverStatus);
+  useEffect(() => {
+    let live = true;
+    void loadServerStatus().then((s) => live && setServer(s));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const own = settings.ai.provider !== "server" && aiReady(settings.ai);
+  const ai: AiSettings = own || !server?.available ? settings.ai : { ...settings.ai, provider: "server" };
+  const ready = own || !!server?.available;
+  const label = !ready
+    ? "No AI connected"
+    : ai.provider === "server"
+      ? `CVTuner AI${server?.provider ? ` (${server.provider})` : ""}`
+      : `${providerInfo(ai.provider).name} · ${activeModel(ai)}`;
+  return { ai, ready, on: ready && settings.engine !== "rules", label, server, loading: server === null };
 }
 
 /** Local servers (Ollama, LM Studio) are called straight from the browser; everything else goes through /api/ai. */

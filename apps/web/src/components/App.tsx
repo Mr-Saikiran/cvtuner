@@ -2,6 +2,7 @@
 
 import { matchScore, newId } from "@cvtuner/core";
 import { useEffect, useState } from "react";
+import { useAi } from "@/lib/ai";
 import { INCOMING_KEY, isProfileEmpty, useJobs, useMode, useProfile, useSettings, type Mode, type SavedJob } from "@/lib/store";
 import { BoardsView } from "./BoardsView";
 import { ExtensionCard } from "./ExtensionCard";
@@ -39,6 +40,8 @@ export function App() {
   const [openJob, setOpenJob] = useState<SavedJob | null>(null);
 
   const [notice, setNotice] = useState<string | null>(null);
+  const ai = useAi(settings);
+  const [aiNudgeHidden, setAiNudgeHidden] = useState(false);
 
   // a job shared in from another app or the extension opens on Tune; "Save to tracker" files it instead
   useEffect(() => {
@@ -129,6 +132,25 @@ export function App() {
         </div>
       ) : null}
 
+      {!ai.loading && !ai.ready && settings.engine !== "rules" && !aiNudgeHidden && (tab === "profile" || tab === "tune") ? (
+        <div className="bg-paper-2 border-b border-rule" role="status">
+          <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm sm:px-6">
+            <span>
+              <strong className="font-medium">Connect an AI for the best results.</strong>{" "}
+              <span className="text-muted">Paste a Claude key, or a free Gemini, Groq or OpenRouter key. Without one, CVTuner uses its basic rule engine.</span>
+            </span>
+            <span className="flex gap-2">
+              <button type="button" className="btn btn--primary" onClick={() => setTab("settings")}>
+                Connect AI
+              </button>
+              <button type="button" className="btn btn--quiet" onClick={() => setAiNudgeHidden(true)}>
+                Not now
+              </button>
+            </span>
+          </div>
+        </div>
+      ) : null}
+
       {notice ? (
         <div className="bg-accent-soft border-b border-rule" role="status">
           <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-3 px-4 py-2 text-sm sm:px-6">
@@ -156,7 +178,7 @@ export function App() {
         )}
         {/* kept mounted so an unsaved draft survives switching tabs */}
         <div hidden={tab !== "profile"}>
-          <ProfileView profile={profile} setProfile={setProfile} onNext={(next) => setTab(next)} />
+          <ProfileView profile={profile} setProfile={setProfile} onNext={(next) => setTab(next)} settings={settings} setSettings={setSettings} />
         </div>
         {tab === "saved" && (
           <HistoryView

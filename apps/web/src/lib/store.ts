@@ -33,6 +33,8 @@ export interface Settings {
   /** bold numbers and percentages in experience bullets */
   boldMetrics: boolean;
   search: SearchSettings;
+  /** bumped when defaults change in a way saved settings should pick up */
+  version?: number;
 }
 
 export interface SearchSettings {
@@ -54,7 +56,8 @@ export interface SearchRun {
 export const DEFAULT_SETTINGS: Settings = {
   voice: "passive",
   maxPages: 2,
-  engine: "rules",
+  // AI by default: the site's built-in AI, or the person's own key; the rule engine is the fallback
+  engine: "ai",
   template: "classic",
   lang: "en",
   tone: "formal",
@@ -62,8 +65,21 @@ export const DEFAULT_SETTINGS: Settings = {
   suggestMetrics: true,
   boldMetrics: true,
   search: { auto: true, adzunaId: "", adzunaKey: "", rapidApiKey: "" },
-  ai: { provider: "gemini", models: {}, keys: {}, customBaseUrl: "http://localhost:11434/v1" },
+  ai: { provider: "server", models: {}, keys: {}, customBaseUrl: "http://localhost:11434/v1" },
+  version: 2,
 };
+
+/** Settings saved before AI became the default move to it, unless the person had set up their own AI. */
+function migrateSettings(v: Partial<Settings> | undefined): Settings {
+  const s: Settings = { ...DEFAULT_SETTINGS, ...v, ai: { ...DEFAULT_SETTINGS.ai, ...v?.ai }, search: { ...DEFAULT_SETTINGS.search, ...v?.search } };
+  if ((v?.version ?? 1) < 2) {
+    s.engine = "ai";
+    const hasOwnKey = s.ai.provider === "custom" || !!s.ai.keys[s.ai.provider];
+    if (!hasOwnKey) s.ai.provider = "server";
+    s.version = 2;
+  }
+  return s;
+}
 
 export type JobStatus = "saved" | "applied" | "interview" | "offer" | "rejected";
 
@@ -92,6 +108,8 @@ export interface SavedJob {
   /** which engine produced the saved suggestions */
   engine?: "rules" | "ai";
   coverLetter?: string[];
+  /** this job's version after edits made with the assistant */
+  customResume?: Resume;
   url?: string;
   appliedAt?: number;
   notes?: string;
@@ -192,7 +210,7 @@ export const useProfile = () =>
   });
 export const useJobs = () => usePersisted<SavedJob[]>(KEYS.jobs, []);
 export const useSettings = () =>
-  usePersisted<Settings>(KEYS.settings, DEFAULT_SETTINGS, (v) => ({ ...DEFAULT_SETTINGS, ...v, ai: { ...DEFAULT_SETTINGS.ai, ...v?.ai }, search: { ...DEFAULT_SETTINGS.search, ...v?.search } }));
+  usePersisted<Settings>(KEYS.settings, DEFAULT_SETTINGS, migrateSettings);
 export const useBoards = () => usePersisted<WatchedBoard[]>(KEYS.boards, []);
 export const useSearchRun = () => usePersisted<SearchRun | null>(KEYS.search, null);
 export const useDraftJd = () => usePersisted<string>(KEYS.draft, "");

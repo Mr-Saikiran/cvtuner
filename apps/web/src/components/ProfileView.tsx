@@ -3,15 +3,19 @@
 import { emptyResume, isHidden, newId, parseResumeText, sampleResume, sectionOrder, sectionTitle, type CustomSection, type Education, type Project, type Resume } from "@cvtuner/core";
 import { useEffect, useRef, useState } from "react";
 import { downloadBlob } from "@/lib/files";
+import type { Settings } from "@/lib/store";
+import { askAssistant, Assistant } from "./Assistant";
 import { Button, Card } from "./ui";
 
 interface Props {
   profile: Resume;
   setProfile: (r: Resume | ((p: Resume) => Resume)) => void;
   onNext: (tab: "tune" | "jobs") => void;
+  settings: Settings;
+  setSettings: (s: Settings) => void;
 }
 
-export function ProfileView({ profile, setProfile, onNext }: Props) {
+export function ProfileView({ profile, setProfile, onNext, settings, setSettings }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   // edits go to a draft; "Save profile" commits it to this browser's storage
   const [draft, setDraft] = useState<Resume>(profile);
@@ -65,8 +69,44 @@ export function ProfileView({ profile, setProfile, onNext }: Props) {
       return next;
     });
 
+  const empty = !draft.basics.name && draft.work.length === 0;
+
   return (
     <div className="mx-auto grid max-w-5xl gap-6 pb-20">
+      <Assistant resume={draft} onApply={setDraft} settings={settings} setSettings={setSettings} context="profile" raised />
+
+      {empty ? (
+        <section className="card" aria-labelledby="start-title">
+          <div className="card-body flex flex-col gap-5 sm:p-8">
+            <div>
+              <h1 id="start-title" className="text-3xl">
+                Your resume, done in minutes
+              </h1>
+              <p className="text-muted mt-2 max-w-[60ch]">
+                Bring your current resume, or just tell the AI about your work. Then tune it for any job with one click. Every change is shown to you before it&apos;s applied.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <StartOption title="Upload my resume" text="PDF or Word. Designed layouts with sidebars work too." onClick={() => fileRef.current?.click()} primary />
+              <StartOption
+                title="Build it with AI"
+                text="No resume? Describe your jobs and skills in plain words and get a full resume."
+                onClick={() =>
+                  askAssistant(
+                    "Build my resume from this. I am a … with … years of experience. My jobs: (company, title, dates, what I did and achieved). Skills: … Education: …",
+                    { context: "profile", prefill: true },
+                  )
+                }
+              />
+              <StartOption title="Paste text" text="Copy everything from a document or LinkedIn profile and paste it." onClick={() => setPasteOpen(true)} />
+            </div>
+            <button type="button" className="text-muted self-start text-xs underline" onClick={() => setDraft(sampleResume())}>
+              or try it with a sample resume
+            </button>
+          </div>
+        </section>
+      ) : null}
+
       <Card
         title="Your base resume"
         actions={
@@ -175,6 +215,17 @@ export function ProfileView({ profile, setProfile, onNext }: Props) {
                 </div>
               </div>
               <Lines label="Highlights (one per line)" value={w.highlights} onChange={(v) => set((r) => void (r.work[i]!.highlights = v))} />
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  ["Improve these bullets", `Improve the bullets of my role "${[w.position, w.name].filter(Boolean).join(" at ")}" (roleId ${w.id}): stronger verbs, clearer impact, [X%] placeholders where a number would help.`],
+                  ["Add a bullet", `Add a bullet to my role "${[w.position, w.name].filter(Boolean).join(" at ")}" (roleId ${w.id}) about: `],
+                  ["Shorten", `Shorten the bullets of my role "${[w.position, w.name].filter(Boolean).join(" at ")}" (roleId ${w.id}) to the 4 strongest, each under 25 words.`],
+                ].map(([label, text]) => (
+                  <button key={label} type="button" className="chip" onClick={() => askAssistant(text!, { context: "profile", prefill: label === "Add a bullet" })}>
+                    <span aria-hidden>✦</span> {label}
+                  </button>
+                ))}
+              </div>
             </Entry>
           ))}
         </div>
@@ -501,6 +552,19 @@ function PhotoField({ image, onChange }: { image?: string; onChange: (v: string 
         }}
       />
     </div>
+  );
+}
+
+function StartOption({ title, text, onClick, primary }: { title: string; text: string; onClick: () => void; primary?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex flex-col items-start gap-1 border-2 p-4 text-left transition-colors ${primary ? "bg-ink text-paper border-ink hover:bg-ink-2" : "border-ink hover:bg-paper-2"}`}
+    >
+      <span className="font-display text-lg font-bold">{title}</span>
+      <span className={`text-sm ${primary ? "opacity-80" : "text-muted"}`}>{text}</span>
+    </button>
   );
 }
 

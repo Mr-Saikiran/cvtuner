@@ -3,7 +3,7 @@
 import { DOC_LANGUAGES, PROVIDERS, providerInfo, type ProviderId } from "@cvtuner/core";
 import { TEMPLATES, type TemplateId, type Theme } from "@cvtuner/render";
 import { useState } from "react";
-import { activeModel, aiChat, aiModels } from "@/lib/ai";
+import { activeModel, aiChat, aiModels, useAi } from "@/lib/ai";
 import type { Settings } from "@/lib/store";
 import { Badge, Button, Card, Segmented } from "./ui";
 
@@ -11,6 +11,8 @@ import { Badge, Button, Card, Segmented } from "./ui";
 export function SettingsView({ settings, setSettings }: { settings: Settings; setSettings: (s: Settings) => void }) {
   return (
     <div className="mx-auto grid max-w-5xl gap-6">
+      <AiCard settings={settings} setSettings={setSettings} />
+
       <Card title="Writing">
         <div className="flex flex-col">
           <Row label="Sentence voice" hint="Passive: “Vendor contracts were managed.” Action verbs: “Managed vendor contracts.” Recruiters often prefer action verbs.">
@@ -125,8 +127,6 @@ export function SettingsView({ settings, setSettings }: { settings: Settings; se
         </div>
       </Card>
 
-      <AiCard settings={settings} setSettings={setSettings} />
-
       <SearchCard settings={settings} setSettings={setSettings} />
 
       <Card title="Your data">
@@ -192,9 +192,11 @@ function SearchCard({ settings, setSettings }: { settings: Settings; setSettings
   );
 }
 
-function AiCard({ settings, setSettings }: { settings: Settings; setSettings: (s: Settings) => void }) {
+export function AiCard({ settings, setSettings }: { settings: Settings; setSettings: (s: Settings) => void }) {
   const ai = settings.ai;
   const info = providerInfo(ai.provider);
+  const state = useAi(settings);
+  const builtIn = ai.provider === "server";
   const [models, setModels] = useState<string[]>([]);
   const [status, setStatus] = useState<{ tone: "good" | "bad" | "neutral"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -222,14 +224,43 @@ function AiCard({ settings, setSettings }: { settings: Settings; setSettings: (s
   };
 
   return (
-    <Card title={<span className="flex items-center gap-2">AI provider <Badge tone="brand">Advanced</Badge></span>}>
-      <p className="text-muted mb-3 text-sm">
-        Optional. Use your own key from any major provider — several have free tiers. Without a key, CVTuner uses its rule engine. AI suggestions go through the same
-        truth check: lines that mention skills you haven&apos;t got are removed.
+    <Card
+      title="AI"
+      actions={
+        <Segmented
+          label="Engine"
+          value={settings.engine}
+          onChange={(engine) => setSettings({ ...settings, engine })}
+          options={[
+            { value: "ai", label: "AI on" },
+            { value: "rules", label: "Rule engine only" },
+          ]}
+        />
+      }
+    >
+      <p className="mb-3 text-sm" role="status">
+        {state.loading ? (
+          <span className="text-muted">Checking for built-in AI…</span>
+        ) : state.ready ? (
+          <>
+            Using <span className="font-medium">{state.label}</span>.{" "}
+            <span className="text-muted">
+              {state.ai.provider === "server" ? "Nothing to set up. Add your own key below for higher limits or a different model." : "Your own key is used for every AI request."}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="text-warn font-medium">No AI connected.</span>{" "}
+            <span className="text-muted">Pick a provider and paste a key. Claude gives the best results; Gemini, Groq and OpenRouter have free tiers.</span>
+          </>
+        )}
+      </p>
+      <p className="text-muted mb-3 text-xs">
+        Everything the AI writes goes through CVTuner&apos;s truth check, and you approve each change. Lines that claim skills you haven&apos;t got are removed or flagged.
       </p>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {PROVIDERS.map((p) => (
+        {PROVIDERS.filter((p) => p.id !== "server" || state.server?.available).map((p) => (
           <button
             key={p.id}
             type="button"
@@ -239,14 +270,14 @@ function AiCard({ settings, setSettings }: { settings: Settings; setSettings: (s
           >
             <span className="font-medium">{p.name}</span>
             <span className="flex flex-wrap gap-1">
-              {p.free === "yes" ? <Badge tone="good">Free tier</Badge> : p.free === "some-models" ? <Badge tone="good">Free models</Badge> : <Badge>Paid</Badge>}
+              {p.id === "server" ? <Badge tone="good">No key needed</Badge> : p.free === "yes" ? <Badge tone="good">Free tier</Badge> : p.free === "some-models" ? <Badge tone="good">Free models</Badge> : <Badge>Paid</Badge>}
               {ai.keys[p.id] || (p.direct && ai.provider === p.id) ? <Badge tone="brand">Set</Badge> : null}
             </span>
           </button>
         ))}
       </div>
 
-      <div className="mt-4 flex flex-col gap-3">
+      <div className="mt-4 flex flex-col gap-3" hidden={builtIn}>
         {info.note ? <p className="text-muted text-xs">{info.note}</p> : null}
         {info.direct ? (
           <label className="flex flex-col gap-1 text-sm">
@@ -296,23 +327,15 @@ function AiCard({ settings, setSettings }: { settings: Settings; setSettings: (s
               Remove key
             </Button>
           ) : null}
-          <Segmented
-            label="Engine"
-            value={settings.engine}
-            onChange={(engine) => setSettings({ ...settings, engine })}
-            options={[
-              { value: "rules", label: "Rule engine" },
-              { value: "ai", label: "Use AI" },
-            ]}
-          />
         </div>
         {status ? (
           <p className={`text-sm ${status.tone === "good" ? "text-ink" : status.tone === "bad" ? "text-warn" : "text-muted"}`} role="status">
             {status.text}
           </p>
         ) : null}
-        <p className="text-muted text-xs">Keys are saved in this browser only. Anyone using this browser profile can see them — remove them on shared computers.</p>
+        <p className="text-muted text-xs">Keys are saved in this browser only. Anyone using this browser profile can see them, so remove them on shared computers.</p>
       </div>
+      {builtIn && !state.server?.available && !state.loading ? <p className="text-muted mt-3 text-xs">This site has no built-in AI. Choose a provider above to add your key.</p> : null}
     </Card>
   );
 }

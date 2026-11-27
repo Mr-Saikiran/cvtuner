@@ -16,12 +16,14 @@ interface Props {
   company?: string;
   settings: Settings;
   useAi: boolean;
+  /** the AI to call (built in or the person's own) */
+  ai: import("@/lib/store").AiSettings;
   /** edited/AI paragraphs; undefined = use the rule-based draft */
   value?: string[];
   onChange: (paragraphs: string[] | undefined) => void;
 }
 
-export function CoverLetterCard({ resume, jd, keywords, gaps, title, company, settings, useAi, value, onChange }: Props) {
+export function CoverLetterCard({ resume, jd, keywords, gaps, title, company, settings, useAi, ai, value, onChange }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [raw, setRaw] = useState<string | null>(null);
@@ -36,7 +38,7 @@ export function CoverLetterCard({ resume, jd, keywords, gaps, title, company, se
     setError(null);
     try {
       const reply = await aiChat(
-        settings.ai,
+        ai,
         buildCoverLetterPrompt({ resume, jd, jobTitle: title, company, gaps, language: DOC_LANGUAGES[settings.lang]?.name ?? "English", tone: settings.tone }),
       );
       const paragraphs = reply
