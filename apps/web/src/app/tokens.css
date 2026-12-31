@@ -1,120 +1,131 @@
-/* Terrazzo, off-white + black colourway. Brand blue #2a56d6 takes rust's accent slot;
-   rust stays on as --color-warn, the one "missing" state. Hue never moves between modes. */
+/* CVTuner design tokens. Cool neutrals tinted towards the brand blue #2a56d6.
+   One accent (blue) for actions and state the person sets, green for "in your resume",
+   rust for "missing / check this". Both modes are derived separately, never inverted. */
 @theme static {
-  --color-paper: oklch(96% 0.009 82);
-  --color-paper-2: oklch(92% 0.012 82);
-  --color-paper-3: oklch(87.5% 0.014 80);
-  --color-plate: oklch(99.5% 0.003 82);
-  --color-ink: oklch(16% 0.006 60);
-  --color-ink-2: oklch(27% 0.006 60);
-  --color-muted: oklch(46% 0.01 60);
-  --color-rule: oklch(81% 0.012 80);
+  --color-paper: oklch(97.4% 0.004 266);
+  --color-paper-2: oklch(95.2% 0.006 266);
+  --color-paper-3: oklch(91.8% 0.009 266);
+  --color-plate: oklch(100% 0 0);
+  --color-ink: oklch(22% 0.025 266);
+  --color-ink-2: oklch(37% 0.022 266);
+  --color-muted: oklch(49% 0.02 266);
+  --color-rule: oklch(90.5% 0.009 266);
+  --color-line: oklch(82% 0.013 266);
 
   --color-accent: oklch(50% 0.19 266);
-  --color-accent-soft: oklch(93% 0.035 266);
-  --color-accent-ink: oklch(99.5% 0.003 82);
+  --color-accent-2: oklch(44% 0.18 266);
+  --color-accent-soft: oklch(95.6% 0.022 266);
+  --color-accent-ink: oklch(100% 0 0);
   --color-focus: oklch(50% 0.19 266);
 
-  --color-warn: oklch(53% 0.15 38);
-  --color-warn-soft: oklch(91% 0.035 45);
+  --color-ok: oklch(47% 0.115 155);
+  --color-ok-soft: oklch(95.5% 0.03 155);
+  --color-warn: oklch(51% 0.14 42);
+  --color-warn-soft: oklch(95.8% 0.026 50);
   --color-error: oklch(52% 0.19 27);
 
-  /* the document's own paper and ink: a resume is printed on white in either mode,
-     so this pair is deliberately never re-derived for dark */
-  --color-sheet: oklch(99.5% 0.003 82);
-  --color-sheet-ink: oklch(16% 0.006 60);
+  /* a resume is printed on white in either mode, so this pair is never re-derived for dark */
+  --color-sheet: oklch(100% 0 0);
+  --color-sheet-ink: oklch(20% 0.01 266);
 
-  --mark-covered: oklch(16% 0.006 60 / 0.1);
-  --mark-missing: oklch(53% 0.15 38 / 0.18);
-  --mark-confirmed: oklch(50% 0.19 266 / 0.16);
+  --mark-covered: oklch(75% 0.12 155 / 0.28);
+  --mark-missing: oklch(70% 0.14 45 / 0.2);
+  --mark-confirmed: oklch(60% 0.17 266 / 0.18);
 
-  --font-display: var(--font-syne), ui-sans-serif, sans-serif;
-  --font-body: var(--font-onest), ui-sans-serif, sans-serif;
-  --font-outlier: var(--font-jetbrains), ui-monospace, monospace;
+  --font-display: var(--font-onest), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-onest), ui-sans-serif, system-ui, sans-serif;
 
-  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem;
-  --text-xl: 1.266rem; --text-2xl: 1.424rem; --text-3xl: 1.602rem; --text-4xl: 2.281rem;
-  --text-section: 1.266rem; --text-title: 1rem;
+  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem;
+  --text-xl: 1.25rem; --text-2xl: 1.5rem; --text-3xl: 1.875rem; --text-4xl: 2.5rem;
 
-  --radius-card: 0; --radius-pill: 0;
-  --shadow-card: 14px 14px 0 var(--color-paper-3);
-  --shadow-card-hover: 14px 14px 0 var(--color-ink);
-  --tracking-display: -0.025em;
+  --radius-control: 10px; --radius-card: 16px; --radius-pill: 999px;
+  --shadow-card: 0 1px 2px oklch(22% 0.025 266 / 0.05);
+  --shadow-sheet: 0 1px 2px oklch(22% 0.025 266 / 0.1), 0 10px 28px -10px oklch(22% 0.025 266 / 0.22);
+  --shadow-pop: 0 2px 6px oklch(22% 0.025 266 / 0.08), 0 16px 40px -12px oklch(22% 0.025 266 / 0.28);
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px;
-  --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
-  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
-  --rule-hair: 1px; --rule-bar: 2px;
-  --display-weight: 700;
-  --container: 1440px; --gutter: 40px; --gap-columns: 24px;
-  --bar-height: 64px;
-  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300;
-  --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+  --space-lg: 24px; --space-xl: 40px;
+  --dur-micro: 120ms; --dur-short: 200ms;
+  /* fixed chrome, so sticky columns can size themselves against it */
+  --head: 64px;
+  --tabbar: 0px;
+  --z-head: 150; --z-nav: 200; --z-pop: 300; --z-toast: 500;
+}
+@media (max-width: 47.99rem) {
+  :root { --head: 56px; --tabbar: calc(60px + env(safe-area-inset-bottom)); }
 }
 
-/* Dark: every token re-derived, never inverted. Paper L15, ink L94, accent chroma down and
-   L up so the blue does not glare, rule lifted so hairlines survive on the dark ground. */
 :root[data-mode="dark"] {
   color-scheme: dark;
-  --color-paper: oklch(15% 0.008 82);
-  --color-paper-2: oklch(18% 0.009 82);
-  --color-paper-3: oklch(21% 0.01 82);
-  --color-plate: oklch(19.5% 0.009 82);
-  --color-ink: oklch(94% 0.01 82);
-  --color-ink-2: oklch(82% 0.01 72);
-  --color-muted: oklch(68% 0.012 72);
-  --color-rule: oklch(32% 0.012 80);
+  --color-paper: oklch(16.5% 0.012 266);
+  --color-paper-2: oklch(24% 0.016 266);
+  --color-paper-3: oklch(29% 0.018 266);
+  --color-plate: oklch(20.5% 0.014 266);
+  --color-ink: oklch(95% 0.006 266);
+  --color-ink-2: oklch(85% 0.01 266);
+  --color-muted: oklch(71% 0.016 266);
+  --color-rule: oklch(30% 0.016 266);
+  --color-line: oklch(42% 0.02 266);
 
-  --color-accent: oklch(62% 0.16 266);
-  --color-accent-soft: oklch(28% 0.055 266);
-  --color-accent-ink: oklch(15% 0.008 82);
-  --color-focus: oklch(68% 0.15 266);
+  --color-accent: oklch(71% 0.135 266);
+  --color-accent-2: oklch(77% 0.115 266);
+  --color-accent-soft: oklch(28% 0.06 266);
+  --color-accent-ink: oklch(16% 0.03 266);
+  --color-focus: oklch(74% 0.13 266);
 
-  --color-warn: oklch(68% 0.14 40);
-  --color-warn-soft: oklch(29% 0.05 40);
-  --color-error: oklch(66% 0.17 27);
+  --color-ok: oklch(77% 0.13 155);
+  --color-ok-soft: oklch(28% 0.045 155);
+  --color-warn: oklch(76% 0.12 50);
+  --color-warn-soft: oklch(28% 0.045 45);
+  --color-error: oklch(70% 0.16 27);
 
-  --mark-covered: oklch(94% 0.01 82 / 0.14);
-  --mark-missing: oklch(68% 0.14 40 / 0.26);
-  --mark-confirmed: oklch(62% 0.16 266 / 0.3);
+  --mark-covered: oklch(70% 0.13 155 / 0.3);
+  --mark-missing: oklch(72% 0.13 48 / 0.26);
+  --mark-confirmed: oklch(68% 0.15 266 / 0.34);
 
-  --shadow-card: 14px 14px 0 var(--color-paper-3);
-  --shadow-card-hover: 14px 14px 0 var(--color-ink-2);
+  --shadow-card: none;
+  --shadow-sheet: 0 12px 32px -12px oklch(0% 0 0 / 0.7);
+  --shadow-pop: 0 0 0 1px oklch(34% 0.018 266), 0 20px 48px -12px oklch(0% 0 0 / 0.7);
 }
 
+/* "Auto": the same values as the block above, applied from the OS setting. Keep the two in step. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-mode]) {
     color-scheme: dark;
-    --color-paper: oklch(15% 0.008 82);
-    --color-paper-2: oklch(18% 0.009 82);
-    --color-paper-3: oklch(21% 0.01 82);
-    --color-plate: oklch(19.5% 0.009 82);
-    --color-ink: oklch(94% 0.01 82);
-    --color-ink-2: oklch(82% 0.01 72);
-    --color-muted: oklch(68% 0.012 72);
-    --color-rule: oklch(32% 0.012 80);
+    --color-paper: oklch(16.5% 0.012 266);
+    --color-paper-2: oklch(24% 0.016 266);
+    --color-paper-3: oklch(29% 0.018 266);
+    --color-plate: oklch(20.5% 0.014 266);
+    --color-ink: oklch(95% 0.006 266);
+    --color-ink-2: oklch(85% 0.01 266);
+    --color-muted: oklch(71% 0.016 266);
+    --color-rule: oklch(30% 0.016 266);
+    --color-line: oklch(42% 0.02 266);
 
-    --color-accent: oklch(62% 0.16 266);
-    --color-accent-soft: oklch(28% 0.055 266);
-    --color-accent-ink: oklch(15% 0.008 82);
-    --color-focus: oklch(68% 0.15 266);
+    --color-accent: oklch(71% 0.135 266);
+    --color-accent-2: oklch(77% 0.115 266);
+    --color-accent-soft: oklch(28% 0.06 266);
+    --color-accent-ink: oklch(16% 0.03 266);
+    --color-focus: oklch(74% 0.13 266);
 
-    --color-warn: oklch(68% 0.14 40);
-    --color-warn-soft: oklch(29% 0.05 40);
-    --color-error: oklch(66% 0.17 27);
+    --color-ok: oklch(77% 0.13 155);
+    --color-ok-soft: oklch(28% 0.045 155);
+    --color-warn: oklch(76% 0.12 50);
+    --color-warn-soft: oklch(28% 0.045 45);
+    --color-error: oklch(70% 0.16 27);
 
-    --mark-covered: oklch(94% 0.01 82 / 0.14);
-    --mark-missing: oklch(68% 0.14 40 / 0.26);
-    --mark-confirmed: oklch(62% 0.16 266 / 0.3);
+    --mark-covered: oklch(70% 0.13 155 / 0.3);
+    --mark-missing: oklch(72% 0.13 48 / 0.26);
+    --mark-confirmed: oklch(68% 0.15 266 / 0.34);
 
-    --shadow-card: 14px 14px 0 var(--color-paper-3);
-    --shadow-card-hover: 14px 14px 0 var(--color-ink-2);
+    --shadow-card: none;
+    --shadow-sheet: 0 12px 32px -12px oklch(0% 0 0 / 0.7);
+    --shadow-pop: 0 0 0 1px oklch(34% 0.018 266), 0 20px 48px -12px oklch(0% 0 0 / 0.7);
   }
 }

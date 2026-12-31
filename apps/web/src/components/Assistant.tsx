@@ -4,6 +4,7 @@ import { applyAssistReply, applyOps, buildAssistPrompt, DOC_LANGUAGES, QUICK_ASK
 import { useCallback, useEffect, useRef, useState } from "react";
 import { aiChat, useAi } from "@/lib/ai";
 import type { Settings } from "@/lib/store";
+import { ArrowUp, Check, Sparkles, TriangleAlert } from "lucide-react";
 import { AiCard } from "./SettingsView";
 import { Button } from "./ui";
 
@@ -29,8 +30,8 @@ interface Props {
   context: "profile" | "tune";
   /** the job description, when editing a tuned version */
   jd?: string;
-  /** lifts the button above a fixed bar at the bottom of the page */
-  raised?: boolean;
+  /** brings the assistant's pane to the front when something on the page asks it a question */
+  onOpen: () => void;
 }
 
 let seq = 0;
@@ -39,14 +40,14 @@ let seq = 0;
  * A chat that edits the resume, so people don't have to copy it into ChatGPT or Claude.
  * Every answer comes back as a list of before/after changes the person applies or discards.
  */
-export function Assistant({ resume, onApply, settings, setSettings, context, jd, raised }: Props) {
+export function Assistant({ resume, onApply, settings, setSettings, context, jd, onOpen }: Props) {
   const ai = useAi(settings);
-  const [open, setOpen] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [showConnect, setShowConnect] = useState(false);
   const list = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   const resumeRef = useRef(resume);
   resumeRef.current = resume;
 
@@ -58,7 +59,6 @@ export function Assistant({ resume, onApply, settings, setSettings, context, jd,
     async (text: string) => {
       const request = text.trim();
       if (!request || busy) return;
-      setOpen(true);
       if (!ai.ready) {
         setShowConnect(true);
         setInput(request);
@@ -89,13 +89,15 @@ export function Assistant({ resume, onApply, settings, setSettings, context, jd,
     const onAsk = (e: Event) => {
       const d = (e as CustomEvent<{ text: string; context?: string; prefill?: boolean }>).detail;
       if (d.context && d.context !== context) return;
-      setOpen(true);
-      if (d.prefill) setInput(d.text);
-      else void send(d.text);
+      onOpen();
+      if (d.prefill) {
+        setInput(d.text);
+        setTimeout(() => box.current?.focus(), 60);
+      } else void send(d.text);
     };
     window.addEventListener(ASK_EVENT, onAsk);
     return () => window.removeEventListener(ASK_EVENT, onAsk);
-  }, [context, send]);
+  }, [context, onOpen, send]);
 
   const apply = (turn: Turn) => {
     if (!turn.result) return;
@@ -106,118 +108,96 @@ export function Assistant({ resume, onApply, settings, setSettings, context, jd,
 
   const asks = context === "tune" ? QUICK_ASKS.tune : QUICK_ASKS.profile;
 
-  return (
-    <>
-      {/* the drawer covers this corner, and has its own close button */}
-      {!open ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-expanded={false}
-          className={`btn btn--primary fixed right-4 z-[160] shadow-[6px_6px_0_var(--color-paper-3)] sm:right-6 ${raised ? "bottom-[calc(116px+env(safe-area-inset-bottom))] sm:bottom-20" : "bottom-[calc(64px+env(safe-area-inset-bottom))] sm:bottom-6"}`}
-        >
-          <span aria-hidden>✦</span> Ask AI
-        </button>
-      ) : null}
+  const started = turns.length > 0;
 
-      {open ? (
-        <aside
-          className="bg-plate fixed inset-x-0 top-0 bottom-0 z-[170] flex flex-col border-ink sm:inset-x-auto sm:top-16 sm:right-0 sm:w-[440px] sm:border-l-2"
-          aria-label="AI assistant"
-        >
-          <div className="card-head">
-            <h2 className="flex items-center gap-2">
-              <span aria-hidden>✦</span> Resume assistant
-            </h2>
-            <div className="flex items-center gap-2">
-              <span className="text-muted max-w-40 truncate text-xs" title={ai.label}>
-                {ai.label}
-              </span>
-              <Button variant="ghost" onClick={() => setOpen(false)} aria-label="Close assistant">
-                ✕
-              </Button>
+  return (
+    <section aria-label="AI assistant" className="flex min-h-0 flex-1 flex-col">
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto lg:p-5">
+        {!started && !(showConnect && !ai.ready) ? (
+          <div className="flex min-h-full flex-col justify-end gap-4 pb-2">
+            <div>
+              <Sparkles size={22} className="text-accent mb-3" aria-hidden />
+              <h2 className="text-xl">{context === "tune" ? "What should change for this job?" : "What should I change?"}</h2>
+              <p className="text-muted mt-1.5 max-w-[46ch] text-sm">
+                {context === "tune"
+                  ? "Say it in your own words. Edits here change this job's version only, and you approve each one."
+                  : "Say it in your own words, like “I led a team of 5 at Wipro, add that”. You see every change before it's applied."}
+              </p>
+            </div>
+            <div className="flex flex-col items-start gap-2">
+              {asks.map((a) => (
+                <button key={a} type="button" className="chip" onClick={() => void send(a)} disabled={busy}>
+                  {a}
+                </button>
+              ))}
             </div>
           </div>
+        ) : null}
 
-          <div ref={list} className="flex-1 overflow-y-auto p-4">
-            {turns.length === 0 ? (
-              <div className="flex flex-col gap-3">
-                <p className="text-sm">
-                  {context === "tune"
-                    ? "Tell me how to change this version for the job, in your own words. You'll see every change before it's applied."
-                    : "Tell me what to change, in your own words: “make my bullets stronger”, “add my AWS certification”, “I led a team of 5 at Wipro, add that”. You'll see every change before it's applied."}
-                </p>
-                <div className="flex flex-col gap-1.5">
-                  {asks.map((a) => (
-                    <button key={a} type="button" className="chip justify-start text-left" style={{ minHeight: 36 }} onClick={() => void send(a)} disabled={busy}>
-                      <span className="code" aria-hidden>
-                        →
-                      </span>
-                      {a}
-                    </button>
-                  ))}
+        <ol className="flex flex-col gap-5" aria-live="polite">
+          {turns.map((t) => (
+            <li key={t.id} className={t.role === "user" ? "max-w-[85%] self-end" : ""}>
+              {t.role === "user" ? (
+                // role ids help the model find the role; people don't need to see them
+                <p className="bg-paper-2 rounded-2xl rounded-br-md px-3.5 py-2.5 text-sm whitespace-pre-wrap">{t.text.replace(/\s*\(roleId [^)]+\)/g, "")}</p>
+              ) : (
+                <div className="text-sm">
+                  <p className={t.error ? "text-warn" : ""}>{t.text}</p>
+                  {t.result && t.result.changes.length ? <Changes turn={t} onApply={() => apply(t)} onDiscard={() => setTurns((x) => x.map((y) => (y.id === t.id ? { ...y, state: "discarded" } : y)))} /> : null}
                 </div>
-              </div>
-            ) : null}
+              )}
+            </li>
+          ))}
+          {busy ? (
+            <li className="flex flex-col gap-2" aria-label="Thinking">
+              <div className="skeleton h-3.5 w-11/12" />
+              <div className="skeleton h-3.5 w-3/4" />
+              <div className="skeleton h-3.5 w-1/2" />
+            </li>
+          ) : null}
+        </ol>
 
-            <ol className="flex flex-col gap-4">
-              {turns.map((t) => (
-                <li key={t.id} className={t.role === "user" ? "self-end max-w-[85%]" : ""}>
-                  {t.role === "user" ? (
-                    // role ids help the model find the role; people don't need to see them
-                    <p className="bg-ink text-paper px-3 py-2 text-sm">{t.text.replace(/\s*\(roleId [^)]+\)/g, "")}</p>
-                  ) : (
-                    <div className={`border px-3 py-2 text-sm ${t.error ? "border-warn" : "border-rule"}`}>
-                      <p className={t.error ? "text-warn" : ""}>{t.text}</p>
-                      {t.result && t.result.changes.length ? <Changes turn={t} onApply={() => apply(t)} onDiscard={() => setTurns((x) => x.map((y) => (y.id === t.id ? { ...y, state: "discarded" } : y)))} /> : null}
-                    </div>
-                  )}
-                </li>
-              ))}
-              {busy ? (
-                <li>
-                  <div className="skeleton h-16 w-full" aria-label="Thinking" />
-                </li>
-              ) : null}
-            </ol>
-
-            {showConnect && !ai.ready ? (
-              <div className="mt-4">
-                <p className="mb-2 text-sm font-medium">Connect an AI to use the assistant</p>
-                <AiCard settings={settings} setSettings={setSettings} />
-                <p className="text-muted mt-2 text-xs">Your message is kept in the box below; send it again once a key is added.</p>
-              </div>
-            ) : null}
+        {showConnect && !ai.ready ? (
+          <div className="mt-2">
+            <h2 className="mb-1 text-lg">Connect an AI to use the assistant</h2>
+            <p className="text-muted mb-4 text-sm">Your message is kept in the box below. Send it again once a key is added.</p>
+            <AiCard settings={settings} setSettings={setSettings} bare />
           </div>
+        ) : null}
+      </div>
 
-          <form
-            className="border-ink flex gap-2 border-t-2 p-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void send(input);
+      <form
+        className="pt-3 lg:px-4 lg:pb-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send(input);
+        }}
+      >
+        <div className="composer">
+          <textarea
+            ref={box}
+            className="max-h-44 text-sm max-lg:text-base"
+            rows={2}
+            placeholder={context === "tune" ? "e.g. emphasise my Kubernetes work for this job" : "e.g. rewrite my latest role with more impact"}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void send(input);
+              }
             }}
-          >
-            <textarea
-              className="field max-h-40 min-h-11 flex-1 resize-y text-sm"
-              rows={2}
-              placeholder={context === "tune" ? "e.g. emphasise my Kubernetes work for this job" : "e.g. rewrite my EPAM bullets with more impact"}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void send(input);
-                }
-              }}
-              aria-label="Message to the assistant"
-            />
-            <Button type="submit" variant="primary" disabled={busy || !input.trim()} aria-busy={busy}>
-              {busy ? "…" : "Send"}
-            </Button>
-          </form>
-        </aside>
-      ) : null}
-    </>
+            aria-label="Message to the assistant"
+          />
+          <div className="composer-bar">
+            <span className="text-muted min-w-0 truncate pl-2 text-xs max-md:invisible">{ai.ready ? ai.label : ai.loading ? "Checking for AI…" : "No AI connected"}</span>
+            <button type="submit" className="btn btn--primary btn--icon" disabled={busy || !input.trim()} aria-busy={busy} aria-label="Send" title="Send">
+              <ArrowUp size={18} aria-hidden />
+            </button>
+          </div>
+        </div>
+      </form>
+    </section>
   );
 }
 
@@ -225,34 +205,43 @@ function Changes({ turn, onApply, onDiscard }: { turn: Turn; onApply: () => void
   const r = turn.result!;
   const claims = [...new Set(r.changes.flatMap((c) => c.newClaims))];
   return (
-    <div className="mt-3 flex flex-col gap-2">
-      <ul className="flex flex-col gap-2">
+    <div className="border-rule mt-3 overflow-hidden rounded-xl border">
+      <ul>
         {r.changes.map((c, i) => (
-          <li key={i} className="border-rule border-t pt-2 text-xs">
-            <p className="font-medium">{c.label}</p>
-            {c.before ? <p className="text-muted line-through">{c.before}</p> : null}
-            {c.after ? <p>{c.after}</p> : null}
+          <li key={i} className="border-rule border-b px-3.5 py-3">
+            <p className="text-muted mb-1 text-xs font-medium">{c.label}</p>
+            {c.before ? <p className="text-muted mb-1 line-through decoration-1">{c.before}</p> : null}
+            {c.after ? <p className="bg-ok-soft -mx-1.5 rounded-md px-1.5 py-0.5">{c.after}</p> : null}
           </li>
         ))}
       </ul>
       {claims.length ? (
-        <p className="bg-warn-soft border-warn border-l-2 px-2 py-1 text-xs">
-          <span className="text-warn font-medium">Check before applying:</span> {claims.join(", ")} {claims.length > 1 ? "aren't" : "isn't"} in your resume yet. Only keep {claims.length > 1 ? "them" : "it"} if it's true.
+        <p className="bg-warn-soft flex gap-2 px-3.5 py-2.5">
+          <TriangleAlert size={16} className="text-warn mt-0.5" aria-hidden />
+          <span>
+            <span className="text-warn font-medium">Check before applying:</span> {claims.join(", ")} {claims.length > 1 ? "aren't" : "isn't"} in your resume yet. Only keep {claims.length > 1 ? "them" : "it"} if it&apos;s true.
+          </span>
         </p>
       ) : null}
-      {r.skipped ? <p className="text-muted text-xs">{r.skipped} suggested edit(s) didn&apos;t match your resume and were left out.</p> : null}
-      {turn.state === "proposed" ? (
-        <div className="flex gap-2">
-          <Button variant="primary" onClick={onApply}>
-            Apply {r.changes.length > 1 ? `all ${r.changes.length}` : "change"}
-          </Button>
-          <Button variant="ghost" onClick={onDiscard}>
-            Discard
-          </Button>
-        </div>
-      ) : (
-        <p className="code text-muted text-xs">{turn.state === "applied" ? "applied" : "discarded"}</p>
-      )}
+      {r.skipped ? <p className="text-muted px-3.5 pt-2.5 text-xs">{r.skipped} suggested edit(s) didn&apos;t match your resume and were left out.</p> : null}
+      <div className="flex items-center gap-2 p-2.5">
+        {turn.state === "proposed" ? (
+          <>
+            <Button variant="primary" onClick={onApply}>
+              Apply {r.changes.length > 1 ? `all ${r.changes.length}` : "change"}
+            </Button>
+            <Button variant="ghost" onClick={onDiscard}>
+              Discard
+            </Button>
+          </>
+        ) : turn.state === "applied" ? (
+          <p className="text-ok flex items-center gap-1.5 px-1 text-xs font-medium">
+            <Check size={15} aria-hidden /> Applied
+          </p>
+        ) : (
+          <p className="text-muted px-1 text-xs">Discarded</p>
+        )}
+      </div>
     </div>
   );
 }

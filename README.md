@@ -5,7 +5,8 @@ Live at **[techswitch.in/cvtuner](https://techswitch.in/cvtuner)**.
 
 ## For job seekers
 - **AI by default.** The site's built-in AI (Claude, set up once by the operator) tailors your resume and powers the assistant. No key needed. You can also bring your own key from any provider.
-- **Resume assistant.** Press **Ask AI** and say what you want in your own words: "make my bullets stronger", "I led a team of 5 at Wipro, add that", "tailor this to the job". Every change appears as before/after and you **Apply** or **Discard** it. Anything that names a skill your resume doesn't show is flagged.
+- **Workspace.** Edit on the left, with the real PDF redrawn beside it as you type. The **Ask AI** chat sits next to the preview, and **Design** switches templates while you watch. On a phone the same panes are tabs.
+- **Resume assistant.** Open **Ask AI** and say what you want in your own words: "make my bullets stronger", "I led a team of 5 at Wipro, add that", "tailor this to the job". Every change appears as before/after and you **Apply** or **Discard** it. Anything that names a skill your resume doesn't show is flagged.
 - **No resume yet?** Choose **Build it with AI**, describe your work in plain words, and you get a full resume.
 - **One-tap fixes** on every role: improve these bullets, add a bullet, shorten.
 - **Bring in a job three ways.** Paste the description, paste a link, or share it from your phone or the browser extension. Links from Greenhouse, Lever, Ashby, SmartRecruiters, Workable and most career pages (schema.org JobPosting) are fetched for you. For LinkedIn, Indeed and Naukri, which forbid automated access, CVTuner asks you to paste instead.
@@ -43,7 +44,7 @@ apps/web          Next.js app (basePath /cvtuner): UI, /api/import, /api/job, /a
 apps/extension    Chrome/Edge MV3 extension "Send to CVTuner"
 packages/core     schema, JD parser, taxonomy, voice engine, tailoring, AI prompts and truth check,
                   job-source parsers, ATS report, screening, cover letter, metrics, i18n
-packages/render   PDF (react-pdf, in the browser) and DOCX: 8 templates, page-fit loop, cover letter
+packages/render   PDF (react-pdf, in the browser) and DOCX: 9 templates, page-fit loop, cover letter
 deploy/cloudflare Worker that serves techswitch.in/cvtuner from Vercel
 docs/             PLAN.md, DEPLOY.md
 ```

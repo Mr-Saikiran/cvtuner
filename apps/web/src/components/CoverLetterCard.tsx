@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { aiChat } from "@/lib/ai";
 import { downloadBlob, fileBase } from "@/lib/files";
 import type { Settings } from "@/lib/store";
+import { Download } from "lucide-react";
 import { Button, Card } from "./ui";
 
 interface Props {
@@ -81,18 +82,18 @@ export function CoverLetterCard({ resume, jd, keywords, gaps, title, company, se
             </Button>
           ) : null}
           <Button variant="primary" onClick={pdf}>
-            PDF
+            <Download size={16} aria-hidden /> PDF
           </Button>
           <Button onClick={docx}>Word</Button>
         </>
       }
     >
-      {error ? <p className="mb-2 text-sm text-warn">{error}</p> : null}
-      <p className="text-muted mb-2 text-xs">
+      {error ? <p className="note note--warn mb-3" role="alert">{error}</p> : null}
+      <p className="text-muted mb-3 text-sm">
         {letter.greeting} … {letter.closing} {letter.signature} are added automatically. Edit the body freely.
       </p>
       <textarea
-        className="field min-h-64 resize-y text-sm leading-relaxed"
+        className="field field-sizing-content min-h-64 resize-y"
         value={raw ?? text}
         onChange={(e) => setRaw(e.target.value)}
         onBlur={() => {

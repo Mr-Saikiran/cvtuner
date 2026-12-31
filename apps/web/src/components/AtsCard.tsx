@@ -1,35 +1,40 @@
 import type { AtsReport } from "@cvtuner/core";
-import { Card, Score } from "./ui";
+import { Check, TriangleAlert, X } from "lucide-react";
+import { Card } from "./ui";
 
-const ICON = { pass: "✓", warn: "!", fail: "✕" } as const;
-const TONE = {
-  pass: "bg-green-500/15 text-ink",
-  warn: "bg-amber-500/15 text-warn",
-  fail: "bg-red-500/15 text-red-700 dark:text-red-400",
+const LOOK = {
+  pass: { icon: Check, tone: "bg-ok-soft text-ok" },
+  warn: { icon: TriangleAlert, tone: "bg-warn-soft text-warn" },
+  fail: { icon: X, tone: "bg-warn-soft text-warn" },
 } as const;
 
 /** How an Applicant Tracking System and a recruiter's keyword search will see the tuned resume. */
 export function AtsCard({ report }: { report: AtsReport }) {
-  const issues = report.checks.filter((c) => c.status !== "pass").length;
+  const todo = report.checks.filter((c) => c.status !== "pass").sort((a) => (a.status === "fail" ? -1 : 1));
+  const done = report.checks.filter((c) => c.status === "pass");
+  const list = (checks: typeof todo) => (
+    <ul className="flex flex-col gap-3.5">
+      {checks.map((c) => {
+        const { icon: Icon, tone } = LOOK[c.status];
+        return (
+          <li key={c.id} className="flex gap-3 text-sm">
+            <span className={`grid size-6 shrink-0 place-items-center rounded-full ${tone}`} role="img" aria-label={c.status === "pass" ? "Passed" : "Needs work"}>
+              <Icon size={14} aria-hidden />
+            </span>
+            <span className="min-w-0 pt-0.5">
+              <span className="font-medium">{c.label}</span>
+              <span className="text-muted block">{c.detail}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
   return (
-    <Card title="ATS check" actions={<span className="text-muted text-xs">{issues ? `${issues} to improve` : "Ready to submit"}</span>}>
-      <div className="flex flex-col gap-4">
-        <Score value={report.score} label="ATS readiness" />
-        <ul className="border-rule flex min-w-0 flex-col gap-2 border-t pt-4">
-          {[...report.checks]
-            .sort((a, b) => ["fail", "warn", "pass"].indexOf(a.status) - ["fail", "warn", "pass"].indexOf(b.status))
-            .map((c) => (
-              <li key={c.id} className="flex gap-2 text-sm">
-                <span className={`code grid size-5 shrink-0 place-items-center border text-[11px] font-bold ${TONE[c.status]}`} aria-label={c.status}>
-                  {ICON[c.status]}
-                </span>
-                <span className="min-w-0">
-                  <span className="font-medium">{c.label}.</span> <span className="text-muted">{c.detail}</span>
-                </span>
-              </li>
-            ))}
-        </ul>
-      </div>
-    </Card>
+    <div className="flex flex-col gap-4">
+      <p className="text-muted text-sm">Employers&apos; systems read your resume before a person does. This is how yours will come through.</p>
+      {todo.length ? <Card title="To improve">{list(todo)}</Card> : null}
+      <Card title={todo.length ? "Already good" : "Ready to send"}>{list(done)}</Card>
+    </div>
   );
 }

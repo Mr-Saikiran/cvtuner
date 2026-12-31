@@ -22,7 +22,7 @@ export function JdHighlight({ text, keywords }: { text: string; keywords: Keywor
 
   return (
     <div
-      className="field max-h-[460px] min-h-[280px] overflow-auto text-sm leading-relaxed whitespace-pre-wrap lg:min-h-[360px]"
+      className="max-h-[520px] overflow-auto rounded-lg text-sm leading-relaxed whitespace-pre-wrap"
       tabIndex={0}
       aria-label="Job description with highlighted keywords"
     >

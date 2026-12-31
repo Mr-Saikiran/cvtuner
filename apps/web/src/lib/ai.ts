@@ -40,6 +40,8 @@ export interface AiState {
   on: boolean;
   /** e.g. "CVTuner AI (Claude)" or "Groq · llama-3.3-70b" */
   label: string;
+  /** the same without the model, for tight spots */
+  short: string;
   server: ServerStatus | null;
   /** still checking whether the site has built-in AI */
   loading: boolean;
@@ -66,7 +68,8 @@ export function useAi(settings: Settings): AiState {
     : ai.provider === "server"
       ? `CVTuner AI${server?.provider ? ` (${server.provider})` : ""}`
       : `${providerInfo(ai.provider).name} · ${activeModel(ai)}`;
-  return { ai, ready, on: ready && settings.engine !== "rules", label, server, loading: server === null };
+  const short = !ready ? label : ai.provider === "server" ? "CVTuner AI" : providerInfo(ai.provider).name;
+  return { ai, ready, short, on: ready && settings.engine !== "rules", label, server, loading: server === null };
 }
 
 /** Local servers (Ollama, LM Studio) are called straight from the browser; everything else goes through /api/ai. */
@@ -77,7 +80,7 @@ async function direct(ai: AiSettings, path: string, init?: RequestInit) {
     ...init,
     headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
   }).catch(() => {
-    throw new Error(`Could not reach ${base}. Is the server running and does it allow this site (for Ollama set OLLAMA_ORIGINS=https://techswitch.in)?`);
+    throw new Error(`Could not reach ${base}. Is the server running and does it allow this site (for Ollama set OLLAMA_ORIGINS=${window.location.origin})?`);
   });
   if (!res.ok) throw new Error(`Local server error ${res.status}`);
   return res.json();

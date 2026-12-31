@@ -1,13 +1,12 @@
 "use client";
 
 import { matchScore, newId } from "@cvtuner/core";
-import { useEffect, useState } from "react";
+import { BriefcaseBusiness, FileUser, ListChecks, Menu as MenuIcon, Monitor, Moon, Settings as SettingsIcon, Sparkles, Sun, Users, WandSparkles, X, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAi } from "@/lib/ai";
 import { INCOMING_KEY, isProfileEmpty, useJobs, useMode, useProfile, useSettings, type Mode, type SavedJob } from "@/lib/store";
-import { BoardsView } from "./BoardsView";
-import { ExtensionCard } from "./ExtensionCard";
-import { JobSearch } from "./JobSearch";
 import { HistoryView } from "./HistoryView";
+import { JobsView } from "./JobsView";
 import { ProfileView } from "./ProfileView";
 import { ScreenView } from "./ScreenView";
 import { SettingsView } from "./SettingsView";
@@ -15,19 +14,22 @@ import { TailorView } from "./TailorView";
 
 type Tab = "tune" | "profile" | "jobs" | "saved" | "screen" | "settings";
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: "profile", label: "Profile" },
-  { id: "tune", label: "Tune" },
-  { id: "jobs", label: "Jobs" },
-  { id: "saved", label: "Tracker" },
-  { id: "screen", label: "Screen" },
-  { id: "settings", label: "Settings" },
+const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
+  { id: "profile", label: "Profile", icon: FileUser },
+  { id: "tune", label: "Tune", icon: WandSparkles },
+  { id: "jobs", label: "Jobs", icon: BriefcaseBusiness },
+  { id: "saved", label: "Tracker", icon: ListChecks },
+];
+/** used now and then, so they sit apart, and under "More" on a phone */
+const MORE: typeof TABS = [
+  { id: "screen", label: "Screen", icon: Users },
+  { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
 
-const MODES: { id: Mode; label: string }[] = [
-  { id: "light", label: "Light" },
-  { id: "dark", label: "Dark" },
-  { id: "auto", label: "Auto" },
+const MODES: { id: Mode; label: string; icon: LucideIcon }[] = [
+  { id: "light", label: "Light", icon: Sun },
+  { id: "dark", label: "Dark", icon: Moon },
+  { id: "auto", label: "Auto", icon: Monitor },
 ];
 
 export function App() {
@@ -40,8 +42,22 @@ export function App() {
   const [openJob, setOpenJob] = useState<SavedJob | null>(null);
 
   const [notice, setNotice] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  // Tune stays mounted once opened, so a tuned resume survives a trip to Settings; a new key starts it fresh
+  const [tuneKey, setTuneKey] = useState(0);
+  const tuneOpened = useRef(false);
+  if (tab === "tune") tuneOpened.current = true;
   const ai = useAi(settings);
-  const [aiNudgeHidden, setAiNudgeHidden] = useState(false);
+  const go = useCallback((next: Tab) => {
+    setTab(next);
+    setMore(false);
+    window.scrollTo(0, 0);
+  }, []);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4500);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   // a job shared in from another app or the extension opens on Tune; "Save to tracker" files it instead
   useEffect(() => {
@@ -77,168 +93,190 @@ export function App() {
   }, [profileReady]);
 
   const needsProfile = profileReady && isProfileEmpty(profile);
+  const tuneNew = () => {
+    setOpenJob(null);
+    setTuneKey((k) => k + 1);
+    go("tune");
+  };
+
+  const navItem = (t: (typeof TABS)[number]) => (
+    <button key={t.id} type="button" onClick={() => go(t.id)} aria-current={tab === t.id ? "page" : undefined} className="nav-item nav-item--rail">
+      <t.icon size={19} aria-hidden />
+      <span>{t.label}</span>
+      {t.id === "saved" && jobs.length ? <span className="count ml-auto hidden xl:inline">{jobs.length}</span> : null}
+    </button>
+  );
 
   return (
-    <div className="flex min-h-dvh flex-col pb-20 sm:pb-0">
+    <div className="min-h-dvh pb-[var(--tabbar)] md:pl-[84px] xl:pl-[228px]">
       <a className="skip" href="#main">
         Skip to content
       </a>
 
-      <header className="border-b-2 border-ink">
-        <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
-          <a href="/cvtuner" className="flex min-w-0 items-center gap-2.5" aria-label="CVTuner home">
-            <img src="/cvtuner/icon.svg" alt="" width={28} height={28} />
-            <span className="font-display text-lg leading-none font-bold tracking-tight">CVTuner</span>
-            <span className="text-muted hidden text-xs sm:inline">by TechSwitch</span>
-          </a>
-
-          <nav className="hidden sm:block" aria-label="Main">
-            <div className="cells">
-              {TABS.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setTab(t.id)}
-                  aria-current={tab === t.id ? "page" : undefined}
-                  className="cell"
-                >
-                  {t.label}
-                  {t.id === "saved" && jobs.length ? <span className="code ml-1.5 opacity-70">{jobs.length}</span> : null}
-                </button>
-              ))}
-            </div>
-          </nav>
-
-          <div role="radiogroup" aria-label="Colour mode" className="cells">
-            {MODES.map((m) => (
-              <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} onClick={() => setMode(m.id)} className="cell">
-                {m.label}
-              </button>
-            ))}
-          </div>
+      {/* desktop and tablet: the side nav. The bottom gap leaves room for the TechSwitch badge. */}
+      <aside className="border-rule bg-plate fixed inset-y-0 left-0 z-[200] hidden w-[84px] flex-col border-r px-2.5 pb-[72px] md:flex xl:w-[228px] xl:px-3">
+        <a href="/cvtuner" className="flex h-16 shrink-0 items-center justify-center gap-2.5 no-underline xl:justify-start xl:px-2" aria-label="CVTuner home">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/cvtuner/icon.svg" alt="" width={30} height={30} />
+          <span className="hidden text-lg leading-none font-semibold tracking-tight xl:inline">CVTuner</span>
+        </a>
+        <nav aria-label="Main" className="flex flex-1 flex-col gap-1 pt-2">
+          {TABS.map(navItem)}
+          <div className="border-rule my-2 border-t" />
+          {MORE.map(navItem)}
+        </nav>
+        <AiStatus label={ai.short} ready={ai.on} loading={ai.loading} off={settings.engine === "rules"} onClick={() => go("settings")} />
+        <div className="mt-2 flex justify-center xl:justify-start">
+          <ModeSwitch mode={mode} setMode={setMode} />
         </div>
-      </header>
+      </aside>
 
-      {needsProfile && tab === "tune" ? (
-        <div className="bg-paper-2 border-b border-rule">
-          <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            <p className="text-sm">
-              <strong className="font-medium">Start with your resume.</strong> Upload a PDF or Word file, or load the sample to try CVTuner.
-            </p>
-            <button type="button" className="btn" onClick={() => setTab("profile")}>
-              Add resume
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {!ai.loading && !ai.ready && settings.engine !== "rules" && !aiNudgeHidden && (tab === "profile" || tab === "tune") ? (
-        <div className="bg-paper-2 border-b border-rule" role="status">
-          <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm sm:px-6">
-            <span>
-              <strong className="font-medium">Connect an AI for the best results.</strong>{" "}
-              <span className="text-muted">Paste a Claude key, or a free Gemini, Groq or OpenRouter key. Without one, CVTuner uses its basic rule engine.</span>
-            </span>
-            <span className="flex gap-2">
-              <button type="button" className="btn btn--primary" onClick={() => setTab("settings")}>
-                Connect AI
-              </button>
-              <button type="button" className="btn btn--quiet" onClick={() => setAiNudgeHidden(true)}>
-                Not now
-              </button>
-            </span>
-          </div>
-        </div>
-      ) : null}
-
-      {notice ? (
-        <div className="bg-accent-soft border-b border-rule" role="status">
-          <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-3 px-4 py-2 text-sm sm:px-6">
-            <span>{notice}</span>
-            <button type="button" className="btn btn--quiet" onClick={() => setNotice(null)}>
-              Dismiss
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      <main id="main" className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 sm:py-8">
-        {tab === "tune" && (
+      <main id="main" className="mx-auto w-full max-w-[1480px] px-4 pb-10 md:px-6">
+        <div hidden={tab !== "tune"}>
+          {tuneOpened.current ? (
           <TailorView
+            key={tuneKey}
             profile={profile}
+            needsProfile={needsProfile}
+            onAddProfile={() => go("profile")}
             settings={settings}
             setSettings={setSettings}
             openJob={openJob}
-            onOpenSettings={() => setTab("settings")}
+            onOpenSettings={() => go("settings")}
             onSave={(job) => {
               setJobs((prev) => [job, ...prev.filter((j) => j.id !== job.id)]);
               setOpenJob(job);
+              setNotice(`Saved “${job.title}” to your tracker.`);
             }}
           />
-        )}
+          ) : null}
+        </div>
         {/* kept mounted so an unsaved draft survives switching tabs */}
         <div hidden={tab !== "profile"}>
-          <ProfileView profile={profile} setProfile={setProfile} onNext={(next) => setTab(next)} settings={settings} setSettings={setSettings} />
+          <ProfileView profile={profile} setProfile={setProfile} loaded={profileReady} active={tab === "profile"} onNext={go} onNotice={setNotice} settings={settings} setSettings={setSettings} />
         </div>
         {tab === "saved" && (
           <HistoryView
             jobs={jobs}
+            onNew={tuneNew}
             onOpen={(j) => {
               setOpenJob(j);
-              setTab("tune");
+              setTuneKey((k) => k + 1);
+              go("tune");
             }}
             onDelete={(id) => setJobs((prev) => prev.filter((j) => j.id !== id))}
             onUpdate={(job) => setJobs((prev) => prev.map((j) => (j.id === job.id ? job : j)))}
           />
         )}
-        {tab === "jobs" && (
-          <div className="flex flex-col gap-8">
-            <ExtensionCard />
-            <JobSearch
-              profile={profile}
-              settings={settings}
-              onOpenSettings={() => setTab("settings")}
-              onTune={() => {
-                setOpenJob(null);
-                setTab("tune");
-              }}
-            />
-            <BoardsView
-              profile={profile}
-              onTune={() => {
-                setOpenJob(null);
-                setTab("tune");
-              }}
-            />
-          </div>
-        )}
-        {tab === "settings" && <SettingsView settings={settings} setSettings={setSettings} />}
+        {tab === "jobs" && <JobsView profile={profile} settings={settings} onOpenSettings={() => go("settings")} onAddProfile={() => go("profile")} onTune={tuneNew} />}
+        {tab === "settings" && <SettingsView settings={settings} setSettings={setSettings} mode={<ModeSwitch mode={mode} setMode={setMode} labels />} />}
         {/* kept mounted so uploaded candidates survive tab switches */}
         <div hidden={tab !== "screen"}>
           <ScreenView />
         </div>
       </main>
 
-      {/* bottom tab bar on phones */}
-      <nav
-        className="bg-plate fixed inset-x-0 bottom-0 z-[200] grid grid-cols-6 border-t-2 border-ink pb-[env(safe-area-inset-bottom)] sm:hidden"
-        aria-label="Main"
-      >
+      {notice ? (
+        <div className="toast" role="status">
+          <span>{notice}</span>
+          <button type="button" className="grid size-8 shrink-0 place-items-center rounded-lg opacity-70 hover:opacity-100" onClick={() => setNotice(null)} aria-label="Dismiss">
+            <X size={16} aria-hidden />
+          </button>
+        </div>
+      ) : null}
+
+      {/* phones: four places and "More" */}
+      <nav className="bg-plate border-rule fixed inset-x-0 bottom-0 z-[200] grid grid-cols-5 border-t pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Main">
         {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id)}
-            className={`min-h-11 border-l border-rule py-3 text-xs font-medium first:border-l-0 ${
-              tab === t.id ? "bg-ink text-paper" : "text-muted"
-            }`}
-            aria-current={tab === t.id ? "page" : undefined}
-          >
+          <button key={t.id} type="button" onClick={() => go(t.id)} className="nav-tab" aria-current={tab === t.id ? "page" : undefined}>
+            <t.icon size={21} aria-hidden />
             {t.label}
-            {t.id === "saved" && jobs.length ? <span className="code ml-1.5 opacity-70">{jobs.length}</span> : null}
           </button>
         ))}
+        <MoreMenu open={more} setOpen={setMore} current={tab} onGo={go} mode={<ModeSwitch mode={mode} setMode={setMode} />} />
       </nav>
+    </div>
+  );
+}
+
+function ModeSwitch({ mode, setMode, labels }: { mode: Mode; setMode: (m: Mode) => void; labels?: boolean }) {
+  // the narrow rail has room for one button, so there it steps through the three
+  const next = MODES[(MODES.findIndex((m) => m.id === mode) + 1) % MODES.length]!;
+  const Now = MODES.find((m) => m.id === mode)!.icon;
+  const all = (
+    <div role="radiogroup" aria-label="Colour mode" className="cells">
+      {MODES.map((m) => (
+        <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} aria-label={m.label} title={m.label} onClick={() => setMode(m.id)} className="cell">
+          <m.icon size={16} aria-hidden />
+          {labels ? m.label : null}
+        </button>
+      ))}
+    </div>
+  );
+  if (labels) return all;
+  return (
+    <>
+      <span className="md:hidden xl:block">{all}</span>
+      <button type="button" className="btn btn--icon btn--quiet hidden md:max-xl:inline-flex" onClick={() => setMode(next.id)} aria-label={`Colour mode: ${mode}. Switch to ${next.label}`} title={`Colour mode: ${mode}`}>
+        <Now size={18} aria-hidden />
+      </button>
+    </>
+  );
+}
+
+/** Which AI is writing, or that none is connected. Always one click from fixing it. */
+function AiStatus({ label, ready, loading, off, onClick }: { label: string; ready: boolean; loading: boolean; off: boolean; onClick: () => void }) {
+  const text = loading ? "Checking AI" : ready ? label : off ? "AI is off" : "Connect AI";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={ready ? `Writing with ${label}` : "CVTuner uses its basic rule engine until an AI is connected"}
+      className={`nav-item nav-item--rail ${ready || loading || off ? "" : "bg-accent-soft text-accent"}`}
+    >
+      <Sparkles size={18} aria-hidden />
+      <span className="xl:min-w-0 xl:truncate">
+        <span className="xl:hidden">AI</span>
+        <span className="hidden xl:inline">{text}</span>
+      </span>
+      <span className={`size-2 shrink-0 rounded-full xl:ml-auto ${ready ? "bg-ok" : "bg-line"}`} aria-hidden />
+    </button>
+  );
+}
+
+function MoreMenu({ open, setOpen, current, onGo, mode }: { open: boolean; setOpen: (v: boolean) => void; current: Tab; onGo: (t: Tab) => void; mode: React.ReactNode }) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open, setOpen]);
+  return (
+    <div ref={root} className="relative">
+      <button type="button" className="nav-tab w-full" aria-expanded={open} aria-current={MORE.some((m) => m.id === current) ? "page" : undefined} onClick={() => setOpen(!open)}>
+        <MenuIcon size={21} aria-hidden />
+        More
+      </button>
+      {open ? (
+        <div className="menu" style={{ top: "auto", bottom: "calc(100% + 10px)", right: 10 }}>
+          {MORE.map((m) => (
+            <button key={m.id} type="button" className="menu-item" onClick={() => onGo(m.id)}>
+              <m.icon size={18} aria-hidden /> {m.id === "screen" ? "Screen candidates" : m.label}
+            </button>
+          ))}
+          <div className="border-rule mt-1.5 flex items-center justify-between gap-3 border-t px-2.5 pt-2.5 pb-1">
+            <span className="text-sm">Theme</span>
+            {mode}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

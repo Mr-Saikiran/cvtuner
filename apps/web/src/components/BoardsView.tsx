@@ -4,7 +4,9 @@ import { detectAts, isBlockedHost, matchScore, newId, type Resume } from "@cvtun
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchJob } from "@/lib/ai";
 import { INCOMING_KEY, useBoards, type WatchedBoard } from "@/lib/store";
-import { Badge, Button, Card } from "./ui";
+import { Trash2 } from "lucide-react";
+import { JobRow, MinMatch } from "./JobRow";
+import { Button, Card, IconButton } from "./ui";
 
 const AUTO_CHECK_MS = 6 * 60 * 60 * 1000;
 
@@ -71,7 +73,7 @@ export function BoardsView({ profile, onTune }: { profile: Resume; onTune: () =>
       // not a URL; handled below
     }
     if (isBlockedHost(host)) {
-      setError(`${host.replace(/^www\./, "")} doesn't let apps read its listings, so it can't be watched. Use the LinkedIn, Naukri and Indeed buttons under “Find jobs” above, or add a free JSearch key in Settings to see their listings here.`);
+      setError(`${host.replace(/^www\./, "")} doesn't let apps read its listings, so it can't be watched. Use the links under “Matching jobs”, or add a free JSearch key in Settings to see their listings here.`);
       return;
     }
     if (!ats) {
@@ -115,103 +117,80 @@ export function BoardsView({ profile, onTune }: { profile: Resume; onTune: () =>
   };
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-      <div className="flex flex-col gap-6">
-        <Card title="Watch company job boards">
-          <form
-            className="flex flex-col gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void add();
-            }}
-          >
-            <input className="field" type="url" placeholder="https://boards.greenhouse.io/company" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Job board link" />
-            <Button type="submit" variant="primary" disabled={!url.trim() || !!busy}>
-              {busy && busy !== "all" ? "Checking…" : "Watch board"}
-            </Button>
-          </form>
-          {error ? <p className="mt-2 text-sm text-warn">{error}</p> : null}
-          <p className="text-muted mt-3 text-xs">
-            Works with Greenhouse, Lever, Ashby, SmartRecruiters and Workable boards. Boards are checked when you open this tab (every 6 hours at most), and every posting
-            is scored against your profile.
-          </p>
-          {canAskNotify ? (
-            <Button variant="ghost" className="mt-2" onClick={() => void Notification.requestPermission().then(() => setCanAskNotify(false))}>
+    <div className="flex flex-col gap-4">
+      <Card
+        title="Watch a company"
+        actions={
+          canAskNotify && boards.length ? (
+            <Button variant="ghost" onClick={() => void Notification.requestPermission().then(() => setCanAskNotify(false))}>
               Notify me about new matches
             </Button>
-          ) : null}
-        </Card>
-
-        {boards.length ? (
-          <Card title="Watching" actions={<Button onClick={() => void checkAll(boards)} disabled={!!busy}>{busy === "all" ? "Checking…" : "Check now"}</Button>}>
-            <ul className="flex flex-col gap-2">
-              {boards.map((b) => (
-                <li key={b.id} className="flex items-center justify-between gap-2 text-sm">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium capitalize">{b.name}</p>
-                    <p className={`truncate text-xs ${b.error ? "text-warn" : "text-muted"}`}>
-                      {b.error ?? `${b.jobs.length} open · ${b.lastChecked ? new Date(b.lastChecked).toLocaleString() : "never checked"}`}
-                    </p>
-                  </div>
-                  <Button variant="danger" onClick={() => setBoards((prev) => prev.filter((x) => x.id !== b.id))} aria-label={`Stop watching ${b.name}`}>
-                    Remove
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        ) : null}
-      </div>
-
-      <Card
-        title={`Roles on watched boards${all.length ? ` (${all.length})` : ""}`}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <input className="field w-40 py-1.5 text-sm" placeholder="Filter title, city" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Filter roles" />
-            <label className="text-muted flex items-center gap-1 text-xs whitespace-nowrap">
-              Min match
-              <select className="field w-auto py-1 text-xs" value={minScore} onChange={(e) => setMinScore(Number(e.target.value))}>
-                {[0, 30, 50, 70].map((n) => (
-                  <option key={n} value={n}>
-                    {n}%
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+          ) : null
         }
       >
-        {!all.length ? (
-          <p className="text-muted text-sm">{boards.length ? "No roles match the filters." : "Add a company's Greenhouse, Lever or Ashby careers page to see its open roles ranked by how well they match your profile."}</p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-rule">
-            {all.slice(0, 150).map((j) => (
-              <li key={`${j.board}-${j.id ?? j.url}`} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2 font-medium">
-                    <span className="truncate">{j.title}</span>
-                    {j.isNew ? <Badge tone="brand">New</Badge> : null}
-                  </p>
-                  <p className="text-muted truncate text-xs capitalize">
-                    {j.board}
-                    {j.location ? ` · ${j.location}` : ""}
-                    {j.missing.length ? ` · missing ${j.missing.slice(0, 3).join(", ")}` : ""}
-                  </p>
+        <form
+          className="flex flex-col gap-2 sm:flex-row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void add();
+          }}
+        >
+          <input className="field" type="url" placeholder="https://boards.greenhouse.io/company" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Careers page link" />
+          <Button type="submit" variant="primary" disabled={!url.trim() || !!busy}>
+            {busy && busy !== "all" ? "Checking…" : "Watch"}
+          </Button>
+        </form>
+        {error ? (
+          <p className="text-warn mt-2 text-sm" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <p className="text-muted mt-2.5 text-xs">Works with careers pages on Greenhouse, Lever, Ashby, SmartRecruiters and Workable. They&apos;re checked again when you open Jobs, every 6 hours at most.</p>
+
+        {boards.length ? (
+          <ul className="border-rule mt-4 border-t pt-2">
+            {boards.map((b) => (
+              <li key={b.id} className="flex items-center justify-between gap-2 py-1.5 text-sm">
+                <div className="min-w-0">
+                  <span className="font-medium capitalize">{b.name}</span>{" "}
+                  <span className={b.error ? "text-warn" : "text-muted"}>
+                    {b.error ?? `${b.jobs.length} open${b.lastChecked ? `, checked ${new Date(b.lastChecked).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}`}
+                  </span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Badge tone={j.score >= 70 ? "good" : j.score >= 45 ? "warn" : "bad"}>{j.score}%</Badge>
-                  <a href={j.url} target="_blank" rel="noreferrer" className="text-muted text-xs hover:underline">
-                    View ↗
-                  </a>
-                  <Button variant="primary" onClick={() => tune(j.text, j.url, j.title)}>
-                    Tune
-                  </Button>
-                </div>
+                <IconButton icon={Trash2} label={`Stop watching ${b.name}`} onClick={() => setBoards((prev) => prev.filter((x) => x.id !== b.id))} />
               </li>
             ))}
           </ul>
-        )}
+        ) : null}
       </Card>
+
+      {boards.length ? (
+        <section className="card" aria-label="Open roles">
+          <div className="card-head">
+            <h2>
+              {all.length} open role{all.length === 1 ? "" : "s"}
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <input className="field field--sm w-44" placeholder="Filter by title or city" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Filter roles" />
+              <MinMatch value={minScore} onChange={setMinScore} />
+              <Button className="!min-h-[34px]" onClick={() => void checkAll(boards)} disabled={!!busy}>
+                {busy === "all" ? "Checking…" : "Check now"}
+              </Button>
+            </div>
+          </div>
+          <div className="px-5 pb-2 max-sm:px-4">
+            {all.length ? (
+              <ul>
+                {all.slice(0, 150).map((j) => (
+                  <JobRow key={`${j.board}-${j.id ?? j.url}`} title={j.title} company={j.board} location={j.location} url={j.url} score={j.score} missing={j.missing} isNew={j.isNew} onTune={() => tune(j.text, j.url, j.title)} />
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted py-4 text-sm">No roles match these filters.</p>
+            )}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

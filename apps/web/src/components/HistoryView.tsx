@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import type { JobStatus, SavedJob } from "@/lib/store";
-import { Button, Segmented } from "./ui";
+import { Trash2 } from "lucide-react";
+import { Button, IconButton, Match, PageHead, Segmented } from "./ui";
 
 export const STATUSES: { value: JobStatus; label: string }[] = [
   { value: "saved", label: "Saved" },
@@ -14,51 +15,60 @@ export const STATUSES: { value: JobStatus; label: string }[] = [
 
 interface Props {
   jobs: SavedJob[];
+  onNew: () => void;
   onOpen: (j: SavedJob) => void;
   onDelete: (id: string) => void;
   onUpdate: (j: SavedJob) => void;
 }
 
-/** Saved versions double as the application tracker: a spec table with status, dates and notes. */
-export function HistoryView({ jobs, onOpen, onDelete, onUpdate }: Props) {
+/** Saved versions double as the application tracker: status, dates and notes. */
+export function HistoryView({ jobs, onNew, onOpen, onDelete, onUpdate }: Props) {
   const [filter, setFilter] = useState<JobStatus | "all">("all");
   const counts = useMemo(() => Object.fromEntries(STATUSES.map((s) => [s.value, jobs.filter((j) => (j.status ?? "saved") === s.value).length])), [jobs]);
   const shown = jobs.filter((j) => filter === "all" || (j.status ?? "saved") === filter);
 
+  const head = <PageHead title="Tracker" sub="Every job you've saved, and where it stands" actions={jobs.length ? <Button onClick={onNew}>New job</Button> : null} />;
+
   if (!jobs.length) {
     return (
-      <section className="card">
-        <div className="card-head">
-          <h2>Applications</h2>
-        </div>
-        <div className="card-body">
-          <p className="text-muted text-sm">Nothing saved yet. Tune your resume for a job and press “Save version”. It appears here so you can track the application.</p>
-        </div>
-      </section>
+      <>
+        {head}
+        <section className="card mx-auto flex max-w-2xl flex-col items-start gap-4 p-6">
+          <div>
+            <h2>No applications yet</h2>
+            <p className="text-muted mt-1 text-sm">Tune your resume for a job and save the version. It lands here, so you can reopen it, set its status and keep notes.</p>
+          </div>
+          <Button variant="primary" onClick={onNew}>
+            Tune for a job
+          </Button>
+        </section>
+      </>
     );
   }
   return (
-    <section className="card">
-      <div className="card-head">
-        <h2>
-          Applications <span className="code text-muted">{jobs.length}</span>
-        </h2>
-        <div className="max-w-full overflow-x-auto">
-          <Segmented
-            label="Filter by status"
-            value={filter}
-            onChange={setFilter}
-            options={[{ value: "all" as const, label: `All ${jobs.length}` }, ...STATUSES.map((s) => ({ value: s.value, label: `${s.label} ${counts[s.value] ?? 0}` }))]}
-          />
-        </div>
+    <>
+      {head}
+      <div className="mb-4 max-w-full overflow-x-auto">
+        <Segmented
+          label="Filter by status"
+          value={filter}
+          onChange={setFilter}
+          options={[{ value: "all" as const, label: "All", n: jobs.length }, ...STATUSES.map((s) => ({ value: s.value, label: s.label, n: counts[s.value] ?? 0 }))].map((o) => ({
+            value: o.value,
+            label: (
+              <>
+                {o.label} {o.n ? <span className="count">{o.n}</span> : null}
+              </>
+            ),
+          }))}
+        />
       </div>
-      <div className="card-body">
+      <section className="card p-4 sm:p-5" aria-label="Applications">
         {!shown.length ? <p className="text-muted text-sm">No applications with this status.</p> : null}
         <table className="spec spec--stack" hidden={!shown.length}>
           <thead>
             <tr>
-              <th scope="col">Role</th>
-              <th scope="col">Company</th>
+              <th scope="col">Job</th>
               <th scope="col">Match</th>
               <th scope="col">Status</th>
               <th scope="col">Applied</th>
@@ -73,22 +83,24 @@ export function HistoryView({ jobs, onOpen, onDelete, onUpdate }: Props) {
               <tr key={j.id}>
                 <td data-label="">
                   <span className="font-medium">{j.title}</span>
-                  {j.url ? (
-                    <a href={j.url} target="_blank" rel="noreferrer" className="text-muted ml-2 text-xs">
-                      posting ↗
-                    </a>
-                  ) : null}
-                  {j.engine === "ai" ? <span className="code text-muted ml-2 text-xs">AI</span> : null}
-                </td>
-                <td data-label="Company" className="text-muted">
-                  {j.company ?? "not named"}
+                  <span className="text-muted block text-xs">
+                    {j.company ?? "Company not named"}
+                    {j.url ? (
+                      <>
+                        {" · "}
+                        <a href={j.url} target="_blank" rel="noreferrer">
+                          posting
+                        </a>
+                      </>
+                    ) : null}
+                  </span>
                 </td>
                 <td data-label="Match">
-                  <span className={`code ${j.score >= 75 ? "" : j.score >= 50 ? "text-ink-2" : "text-warn"}`}>{j.score}%</span>
+                  <Match value={j.score} />
                 </td>
                 <td data-label="Status">
                   <select
-                    className="field w-auto py-1 text-xs"
+                    className="field field--sm w-auto"
                     value={j.status ?? "saved"}
                     aria-label={`Status of ${j.title}`}
                     onChange={(e) => {
@@ -103,26 +115,24 @@ export function HistoryView({ jobs, onOpen, onDelete, onUpdate }: Props) {
                     ))}
                   </select>
                 </td>
-                <td data-label="Applied" className="code text-muted">
-                  {j.appliedAt ? new Date(j.appliedAt).toLocaleDateString() : "not yet"}
+                <td data-label="Applied" className="text-muted whitespace-nowrap">
+                  {j.appliedAt ? new Date(j.appliedAt).toLocaleDateString([], { dateStyle: "medium" }) : "Not yet"}
                 </td>
                 <td data-label="Notes">
                   <Notes title={j.title} value={j.notes ?? ""} onSave={(notes) => onUpdate({ ...j, notes, updatedAt: Date.now() })} />
                 </td>
                 <td data-label="">
-                  <span className="flex justify-end gap-1">
+                  <span className="flex items-center gap-1 min-[60rem]:justify-end">
                     <Button onClick={() => onOpen(j)}>Open</Button>
-                    <Button variant="danger" onClick={() => confirm(`Delete “${j.title}”?`) && onDelete(j.id)}>
-                      Delete
-                    </Button>
+                    <IconButton icon={Trash2} label={`Delete ${j.title}`} onClick={() => confirm(`Delete “${j.title}” and its saved version?`) && onDelete(j.id)} />
                   </span>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
-    </section>
+      </section>
+    </>
   );
 }
 
@@ -130,7 +140,7 @@ function Notes({ title, value, onSave }: { title: string; value: string; onSave:
   const [local, setLocal] = useState<string | null>(null);
   return (
     <input
-      className="field min-w-40 py-1 text-xs"
+      className="field field--sm min-w-40"
       placeholder="Recruiter, interview date…"
       value={local ?? value}
       onChange={(e) => setLocal(e.target.value)}

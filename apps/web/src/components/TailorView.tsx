@@ -18,20 +18,24 @@ import {
   type Resume,
   type Suggestion,
 } from "@cvtuner/core";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, Check, FileText, Gauge, ListChecks, Mail, Palette, Plus, RefreshCw, Save, Sparkles, Target } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { aiChat, fetchJob, useAi as useAiState } from "@/lib/ai";
 import { INCOMING_KEY, useDraftJd, type SavedJob, type Settings } from "@/lib/store";
 import { TEMPLATES } from "@cvtuner/render";
 import { AtsCard } from "./AtsCard";
 import { Assistant } from "./Assistant";
 import { CoverLetterCard } from "./CoverLetterCard";
+import { Design } from "./Design";
 import { PortalHelp } from "./PortalHelp";
 import { JdHighlight } from "./JdHighlight";
 import { Preview } from "./Preview";
-import { Badge, Button, Card, Score, Segmented } from "./ui";
+import { Badge, Button, Card, Meter, PageHead, Segmented, usePanes, Workspace } from "./ui";
 
 interface Props {
   profile: Resume;
+  needsProfile: boolean;
+  onAddProfile: () => void;
   settings: Settings;
   setSettings: (s: Settings) => void;
   openJob: SavedJob | null;
@@ -50,15 +54,13 @@ interface AiRun extends AiTailorOutcome {
   label: string;
 }
 
-export function TailorView({ profile, settings, setSettings, openJob, onSave, onOpenSettings }: Props) {
+export function TailorView({ profile, needsProfile, onAddProfile, settings, setSettings, openJob, onSave, onOpenSettings }: Props) {
   const [draft, setDraft] = useDraftJd();
   const [analyzed, setAnalyzed] = useState<string>("");
   const [confirmed, setConfirmed] = useState<string[]>([]);
   const [overrides, setOverrides] = useState<Record<string, Override>>({});
   const [jobId, setJobId] = useState<string | null>(null);
-  const [mode, setMode] = useState<"edit" | "highlight">("edit");
-  const [mobilePane, setMobilePane] = useState<"changes" | "preview" | "letter">("preview");
-  const [link, setLink] = useState("");
+  const [panes, select] = usePanes("changes", "preview");
   const [linkMeta, setLinkMeta] = useState<{ url?: string; title?: string; company?: string }>({});
   const [linkState, setLinkState] = useState<{ busy: boolean; error?: string; blocked?: string; note?: string }>({ busy: false });
   const [aiRun, setAiRun] = useState<AiRun | null>(null);
@@ -88,7 +90,6 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
       setOverrides(Object.fromEntries(openJob.suggestions.map((s) => [keyOf(s), { accepted: s.accepted, text: s.kind === "add-bullet" || s.kind === "summary" ? s.text : undefined }])));
     }
     setJobId(openJob.id);
-    setMode("highlight");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openJob, setDraft]);
 
@@ -109,10 +110,9 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
       const cleaned = cleanCopiedJob(text);
       setDraft(cleaned.cleaned ? cleaned.text : text);
       setLinkMeta({ url, title: incoming.title || undefined, company: incoming.company || undefined });
-      setMode("edit");
       if (incoming.source) setLinkState({ busy: false, note: `Brought in from ${incoming.source}. Check it, then tune.` });
     } else if (url) {
-      setLink(url);
+      setDraft(url);
       void loadLink(url);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -147,16 +147,16 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
   const title = linkMeta.title ?? aiCurrent?.jobTitle ?? result?.jd.title;
   const company = linkMeta.company ?? aiCurrent?.company ?? result?.jd.company;
 
-  async function loadLink(url = link) {
-    if (!url.trim()) return;
+  async function loadLink(url: string) {
     setLinkState({ busy: true });
     try {
       const { job } = await fetchJob(url.trim());
       if (!job) throw new Error("No job found at that link.");
       setDraft(job.text);
       setLinkMeta({ url: job.url, title: job.title, company: job.company });
-      setMode("edit");
       setLinkState({ busy: false });
+      // a link that opens cleanly needs no second click
+      if (!needsProfile) setAutoTune(job.text);
     } catch (e) {
       const err = e as Error & { blocked?: boolean };
       if (!err.blocked) {
@@ -179,7 +179,6 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
           if (same) {
             setDraft(same.text);
             setLinkMeta({ url: blocked, title: same.title, company: same.company });
-            setMode("edit");
             setLinkState({ busy: false, note: "Found this job through JSearch. Check it matches the posting." });
             return;
           }
@@ -188,6 +187,7 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
         }
       }
       setLinkMeta({ url: blocked });
+      setDraft("");
       setLinkState({ busy: false, blocked });
     }
   }
@@ -197,7 +197,6 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
     const c = cleanCopiedJob(raw);
     setDraft(c.text);
     if (c.title || c.company) setLinkMeta((m) => ({ ...m, title: c.title ?? m.title, company: c.company ?? m.company }));
-    setMode("edit");
     setLinkState({ busy: false, note: c.cleaned ? `Description extracted from the copied page (${c.text.split(/\s+/).length} words). Check it, then tune.` : undefined });
   };
 
@@ -230,18 +229,18 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
     }
   };
 
-  const analyze = () => {
-    setAnalyzed(draft);
+  const analyze = (jd = draft) => {
+    setAnalyzed(jd);
     setEdited(null);
-    setMode("highlight");
-    if (draft !== openJob?.jd) {
+    window.scrollTo(0, 0);
+    if (jd !== openJob?.jd) {
       setJobId(null);
       setLetter(undefined);
     }
     let confirmedNow = confirmed;
     if (settings.skillConfirm === "auto") {
       // confirm missing skills the resume already proves, e.g. "supply chain management" ← "managed the supply chain"
-      const missingNow = tailor(profile, draft, { confirmedSkills: confirmed }).gaps.map((g) => g.name);
+      const missingNow = tailor(profile, jd, { confirmedSkills: confirmed }).gaps.map((g) => g.name);
       const found = inferSkillsFromResume(profile, missingNow);
       if (found.length) {
         confirmedNow = [...new Set([...confirmed, ...found.map((f) => f.skill)])];
@@ -249,9 +248,18 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
         setAutoEvidence((prev) => ({ ...prev, ...Object.fromEntries(found.map((f) => [f.skill, `Your resume: “${f.evidence}”`])) }));
       }
     }
-    if (useAi) void runAi(draft, confirmedNow);
+    if (useAi) void runAi(jd, confirmedNow);
     else setAiRun(null);
   };
+
+  // waits for the AI check, so a job opened from another app isn't tuned by the rule engine by accident
+  const [autoTune, setAutoTune] = useState<string | null>(null);
+  useEffect(() => {
+    if (!autoTune || aiState_.loading) return;
+    setAutoTune(null);
+    analyze(autoTune);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoTune, aiState_.loading]);
 
   const toggleConfirm = (k: KeywordMatch) => {
     setConfirmed((prev) => (prev.includes(k.name) ? prev.filter((x) => x !== k.name) : [...prev, k.name]));
@@ -286,7 +294,6 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
   };
 
   const covered = result?.keywords.filter((k) => k.coverage === "covered") ?? [];
-  const words = draft.trim() ? draft.trim().split(/\s+/).length : 0;
   const missing = result?.keywords.filter((k) => k.coverage === "missing") ?? [];
   const style = { template: settings.template, lang: settings.lang, boldMetrics: settings.boldMetrics };
   const ats = useMemo(
@@ -294,254 +301,177 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
     [tuned, result, pages, settings.template],
   );
 
-  return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-8">
-      <div className="flex min-w-0 flex-col gap-6">
-        <Card
-          title="Job description"
-          actions={
-            <>
-              {result ? (
-                <Segmented
-                  label="JD view"
-                  value={mode}
-                  onChange={setMode}
-                  options={[
-                    { value: "edit", label: "Edit" },
-                    { value: "highlight", label: "Marked" },
-                  ]}
-                />
-              ) : null}
-              {words ? <span className="code text-muted">{words} words</span> : <span className="text-muted text-xs">nothing pasted yet</span>}
-            </>
-          }
-        >
-          <form
-            className="mb-3 flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void loadLink();
-            }}
-          >
-            <input
-              className="field"
-              type="url"
-              inputMode="url"
-              placeholder="Job link: LinkedIn, Naukri, Indeed, Greenhouse, Lever, Ashby or a career page"
-              value={link}
-              onChange={(e) => setLink(e.target.value)}
-              aria-label="Job link"
-            />
-            <Button type="submit" disabled={!link.trim() || linkState.busy}>
-              {linkState.busy ? "Fetching…" : "Fetch"}
+  const openAssistant = useCallback(() => select("ask", true), [select]);
+  const link = /^https?:\/\/\S+$/i.test(draft.trim()) ? draft.trim() : null;
+  const reset = () => {
+    setDraft("");
+    setAnalyzed("");
+    setConfirmed([]);
+    setAutoEvidence({});
+    setOverrides({});
+    setJobId(null);
+    setAiRun(null);
+    setAiState({ busy: false });
+    setEdited(null);
+    setLetter(undefined);
+    setLinkMeta({});
+    setLinkState({ busy: false });
+  };
+
+  if (!result) {
+    return (
+      <div className="mx-auto flex w-full max-w-3xl flex-col pt-[clamp(1.5rem,8vh,5.5rem)]">
+        <h1 className="text-3xl md:text-4xl">Which job are you going for?</h1>
+        <p className="text-muted mt-2 max-w-[58ch]">Paste the job description or a link to it. You get a version of your resume matched to that job, and your profile stays as it is.</p>
+
+        {needsProfile ? (
+          <div className="note mt-5">
+            <span>Add your resume first, so there is something to tune.</span>
+            <Button variant="primary" onClick={onAddProfile}>
+              Add resume
             </Button>
-          </form>
+          </div>
+        ) : null}
+
+        <form
+          className="composer mt-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (link) void loadLink(link);
+            else if (draft.trim()) analyze();
+          }}
+        >
+          <textarea
+            className="max-h-[50vh] min-h-40"
+            placeholder="Paste a job link from LinkedIn, Naukri, Indeed or a company's careers page, or the full job description"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onPaste={(e) => {
+              // a whole copied LinkedIn / Naukri / Indeed page is trimmed to the description
+              const pasted = e.clipboardData.getData("text");
+              if (!draft.trim() && cleanCopiedJob(pasted).cleaned) {
+                e.preventDefault();
+                takeCopied(pasted);
+              }
+            }}
+            aria-label="Job description or link"
+          />
+          <div className="composer-bar !flex-nowrap">
+            <button type="button" className="btn btn--quiet min-w-0 !shrink !px-2" onClick={onOpenSettings} title="Change the AI in Settings">
+              <Sparkles size={16} aria-hidden />
+              <span className="truncate">{useAi ? aiState_.short : aiState_.loading ? "Checking for AI…" : aiState_.ready ? "AI is off" : "Connect an AI"}</span>
+            </button>
+            <Button type="submit" variant="primary" disabled={!draft.trim() || linkState.busy || (needsProfile && !link)} aria-busy={linkState.busy}>
+              {linkState.busy ? "Getting the job…" : link ? "Get this job" : "Tune my resume"} <ArrowRight size={16} aria-hidden />
+            </Button>
+          </div>
+        </form>
+
+        <div className="mt-3 flex flex-col gap-3">
           {linkState.error ? (
-            <p className="bg-warn-soft border-warn mb-3 border-l-2 px-3 py-2 text-sm" role="alert">
+            <p className="note note--warn" role="alert">
               {linkState.error}
             </p>
           ) : null}
-          {linkState.blocked ? <PortalHelp url={linkState.blocked} onText={takeCopied} hasJsearch={!!settings.search.rapidApiKey} onOpenSettings={onOpenSettings} /> : null}
           {linkState.note ? (
-            <p className="text-muted border-accent mb-3 border-l-2 px-3 py-2 text-sm" role="status">
+            <p className="note" role="status">
               {linkState.note}
             </p>
           ) : null}
-          {mode === "edit" || !result ? (
-            <textarea
-              className="field min-h-[280px] resize-y text-sm leading-relaxed lg:min-h-[360px]"
-              placeholder="Or paste the full job description here: responsibilities, requirements, nice-to-haves. Any field works: nursing, finance, sales, software."
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onPaste={(e) => {
-                // a whole copied LinkedIn / Naukri / Indeed page is trimmed to the description
-                const pasted = e.clipboardData.getData("text");
-                if (!draft.trim() && cleanCopiedJob(pasted).cleaned) {
-                  e.preventDefault();
-                  takeCopied(pasted);
-                }
-              }}
-              aria-label="Job description"
-            />
-          ) : (
-            <>
-              <JdHighlight text={analyzed} keywords={result.keywords} />
-              {/* the marking is not colour alone: say what each one means */}
-              <p className="text-muted border-rule mt-2 flex flex-wrap gap-x-4 gap-y-1 border-t pt-2 text-xs">
-                <span>
-                  <mark className="kw-covered">In your resume</mark>
-                </span>
-                <span>
-                  <mark className="kw-missing">Missing</mark>
-                </span>
-                <span>
-                  <mark className="kw-confirmed">Confirmed</mark>
-                </span>
-              </p>
-            </>
-          )}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-            <button type="button" className="text-muted text-xs underline-offset-2 hover:underline" onClick={onOpenSettings}>
-              {useAi ? `Writing with ${aiState_.label}` : aiState_.ready ? "Rule engine (AI is off in Settings)" : aiState_.loading ? "Checking for AI…" : "Rule engine · connect an AI for better results"}
-            </button>
-            <div className="flex flex-wrap gap-2">
-              {!draft ? (
-                <Button variant="ghost" onClick={() => setDraft(SAMPLE_JD)}>
-                  Try a sample
-                </Button>
-              ) : null}
-              {draft ? (
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    setDraft("");
-                    setAnalyzed("");
-                    setConfirmed([]);
-                    setOverrides({});
-                    setJobId(null);
-                    setAiRun(null);
-                    setLetter(undefined);
-                    setLink("");
-                    setLinkMeta({});
-                    setMode("edit");
-                  }}
-                >
-                  Clear
-                </Button>
-              ) : null}
-              {/* the fill moves to the download once there is something to download */}
-              <Button variant={result ? "secondary" : "primary"} onClick={analyze} disabled={!draft.trim() || aiState.busy} aria-busy={aiState.busy}>
-                {aiState.busy ? "AI is writing…" : analyzed && analyzed === draft ? "Re-tune" : "Tune my resume"}
-              </Button>
-            </div>
-          </div>
-        </Card>
+          {linkState.blocked ? <PortalHelp url={linkState.blocked} onText={takeCopied} hasJsearch={!!settings.search.rapidApiKey} onOpenSettings={onOpenSettings} /> : null}
+          <p className="text-muted flex gap-4 text-sm">
+            {draft ? (
+              <button type="button" className="link" onClick={reset}>
+                Clear
+              </button>
+            ) : (
+              <button type="button" className="link" onClick={() => setDraft(SAMPLE_JD)}>
+                Try a sample job
+              </button>
+            )}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
-        {result ? (
-          <Card title="Match">
-            <div className="flex flex-wrap items-end gap-8">
-              <Score value={result.score} label="Keyword match, before tuning" />
-              {result.projectedScore > result.score ? <Score value={result.projectedScore} label="After tuning" /> : null}
-              <div className="min-w-0 flex-1 text-sm">
-                {title ? <p className="font-medium">{title}</p> : null}
-                {company ? <p className="text-muted">{company}</p> : null}
-                {linkMeta.url ? (
-                  <a href={linkMeta.url} target="_blank" rel="noreferrer" className="text-muted text-xs">
-                    Open the posting ↗
-                  </a>
-                ) : null}
-              </div>
-            </div>
-            {covered.length ? (
-              <div className="border-rule mt-6 border-t pt-4">
-                <p className="text-muted mb-2 text-xs font-medium">
-                  In your resume <span className="code">{covered.length}</span>
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {covered.map((k) => (
-                    <span key={k.name} className="chip">
-                      {k.name}
-                    </span>
-                  ))}
-                </div>
-              </div>
+  const unconfirmed = missing.filter((k) => !k.confirmed).length;
+  const accepted = suggestions.filter((s) => s.accepted).length;
+  const issues = ats?.checks.filter((c) => c.status !== "pass").length ?? 0;
+
+  return (
+    <>
+      <PageHead
+        title={title ?? "Your tuned resume"}
+        sub={
+          <>
+            {company ?? "Company not named"}
+            {linkMeta.url ? (
+              <>
+                {" · "}
+                <a href={linkMeta.url} target="_blank" rel="noreferrer">
+                  posting
+                </a>
+              </>
             ) : null}
-            {missing.length ? (
-              <div className="border-rule mt-5 border-t pt-4">
-                <p className="text-muted mb-2 text-xs font-medium">
-                  Missing from your resume <span className="code">{missing.length}</span>. Tap the ones you really have.
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {missing.map((k) => (
-                    <button
-                      key={k.name}
-                      type="button"
-                      onClick={() => toggleConfirm(k)}
-                      aria-pressed={k.confirmed}
-                      title={autoEvidence[k.name] ? `Auto-confirmed. ${autoEvidence[k.name]} Tap to undo.` : undefined}
-                      className={`chip ${k.confirmed ? "chip--confirmed" : "chip--missing"}`}
-                    >
-                      <span className="code" aria-hidden>
-                        {k.confirmed ? "✓" : "+"}
-                      </span>
-                      {k.name}
-                      {autoEvidence[k.name] ? <span className="code text-muted">auto</span> : null}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-muted mt-3 text-xs">
-                  {settings.skillConfirm === "auto" ? "Auto mode confirms only skills a line of your resume proves. Hover to see the line, tap to undo. " : ""}
-                  CVTuner never adds a skill that isn&apos;t confirmed.{useAi && aiCurrent ? " Re-run AI after confirming skills." : ""}</p>
-              </div>
-            ) : null}
-          </Card>
-        ) : null}
-        {ats ? <AtsCard report={ats} /> : null}
+          </>
+        }
+        actions={
+          <>
+            <Button variant="ghost" onClick={reset}>
+              <Plus size={16} aria-hidden /> <span className="max-sm:hidden">New job</span>
+              <span className="visually-hidden sm:hidden">New job</span>
+            </Button>
+            <Button onClick={save}>
+              <Save size={16} aria-hidden />
+              <span>
+                {jobId ? "Update" : "Save"}
+                <span className="max-sm:hidden">{jobId ? " saved" : " version"}</span>
+              </span>
+            </Button>
+          </>
+        }
+      />
+
+      <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3 md:mb-6">
+        <Stat label="Job match" value={`${Math.max(result.score, result.projectedScore)}%`} note={result.projectedScore > result.score ? `was ${result.score}%` : `${covered.length} of ${covered.length + missing.length} skills`} meter={Math.max(result.score, result.projectedScore)} from={result.score} onClick={() => select("skills", false)} />
+        <Stat label="ATS check" value={ats ? `${ats.score}` : "…"} note={issues ? `${issues} to fix` : "ready"} meter={ats?.score ?? 0} onClick={() => select("ats", false)} />
+        <Stat
+          label="Missing skills"
+          value={`${unconfirmed}`}
+          note={unconfirmed ? "to check" : "all covered"}
+          meter={missing.length + covered.length ? ((missing.length + covered.length - unconfirmed) / (missing.length + covered.length)) * 100 : 100}
+          onClick={() => select("skills", false)}
+        />
       </div>
 
-      <div className="flex min-w-0 flex-col gap-6">
-        {result ? (
-          <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <span className="text-muted text-xs">Sentence voice</span>
-                <Segmented
-                  label="Sentence voice"
-                  value={settings.voice}
-                  onChange={(voice) => {
-                    setSettings({ ...settings, voice });
-                    setOverrides((prev) => Object.fromEntries(Object.entries(prev).map(([k, v]) => [k, { accepted: v.accepted }])));
-                  }}
-                  options={[
-                    { value: "passive", label: "Passive voice" },
-                    { value: "active", label: "Action verbs" },
-                  ]}
-                />
-                <span className="text-muted text-xs">Page limit</span>
-                <Segmented
-                  label="Page limit"
-                  value={settings.maxPages}
-                  onChange={(maxPages) => setSettings({ ...settings, maxPages })}
-                  options={[
-                    { value: 2, label: "2 pages" },
-                    { value: 3, label: "Up to 3" },
-                  ]}
-                />
-              </div>
-              <Button onClick={save}>{jobId ? "Update saved" : "Save version"}</Button>
-            </div>
+      {edited ? (
+        <div className="note mb-4" role="status">
+          <span>This version has edits from the assistant. Changes you tick won&apos;t affect it until you reset them.</span>
+          <button type="button" className="link" onClick={() => setEdited(null)}>
+            Reset edits
+          </button>
+        </div>
+      ) : null}
+      {aiState.error ? (
+        <p className="note note--warn mb-4" role="alert">
+          {aiState.error}
+        </p>
+      ) : null}
 
-            <div className="lg:hidden">
-              <Segmented
-                label="Show"
-                value={mobilePane}
-                onChange={setMobilePane}
-                options={[
-                  { value: "preview", label: "Resume" },
-                  { value: "changes", label: `Changes ${suggestions.filter((s) => s.accepted).length}` },
-                  { value: "letter", label: "Letter" },
-                ]}
-              />
-            </div>
-
-            <Assistant resume={tuned} onApply={setEdited} settings={settings} setSettings={setSettings} context="tune" jd={analyzed} />
-            {edited ? (
-              <p className="border-accent bg-accent-soft flex flex-wrap items-center justify-between gap-2 border-l-2 px-3 py-2 text-sm" role="status">
-                <span>This version has edits from the assistant. Ticking changes below won&apos;t affect it until you reset.</span>
-                <Button variant="ghost" onClick={() => setEdited(null)}>
-                  Reset edits
-                </Button>
-              </p>
-            ) : null}
-            <div className={mobilePane === "preview" ? "" : "hidden lg:block"}>
-              <Preview resume={tuned} maxPages={settings.maxPages} keywords={keywords} protect={protect} title={title} company={company} style={style} onPages={setPages} />
-            </div>
-            <div className={mobilePane === "changes" ? "" : "hidden lg:block"}>
-              {aiState.error ? (
-                <p className="mb-3 bg-warn-soft p-2.5 text-sm text-ink" role="alert">
-                  {aiState.error}
-                </p>
-              ) : null}
+      <Workspace
+        label="Tuned resume views"
+        main={panes.main}
+        side={panes.side}
+        focus={panes.focus}
+        onSelect={(id) => select(id, id === "preview" || id === "ask")}
+        panes={[
+          {
+            id: "changes",
+            label: "Changes",
+            icon: ListChecks,
+            count: accepted,
+            node: (
               <Changes
                 suggestions={suggestions}
                 onChange={setOverride}
@@ -550,9 +480,51 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
                 rejected={aiCurrent?.rejected ?? []}
                 busy={aiState.busy}
                 onRerunAi={useAi ? () => void runAi(analyzed) : undefined}
+                voice={settings.voice}
+                onVoice={(voice) => {
+                  setSettings({ ...settings, voice });
+                  setOverrides((prev) => Object.fromEntries(Object.entries(prev).map(([k, v]) => [k, { accepted: v.accepted }])));
+                }}
               />
-            </div>
-            <div className={mobilePane === "letter" ? "" : "hidden lg:block"}>
+            ),
+          },
+          {
+            id: "preview",
+            label: "Preview",
+            icon: FileText,
+            side: true,
+            node: <Preview resume={tuned} maxPages={settings.maxPages} keywords={keywords} protect={protect} title={title} company={company} style={style} onPages={setPages} />,
+          },
+          {
+            id: "ask",
+            label: "Ask AI",
+            icon: Sparkles,
+            side: true,
+            fill: true,
+            node: <Assistant resume={tuned} onApply={setEdited} settings={settings} setSettings={setSettings} context="tune" jd={analyzed} onOpen={openAssistant} />,
+          },
+          {
+            id: "skills",
+            label: "Skills",
+            icon: Target,
+            node: (
+              <Skills
+                covered={covered}
+                missing={missing}
+                evidence={autoEvidence}
+                onToggle={toggleConfirm}
+                note={`${settings.skillConfirm === "auto" ? "Auto mode confirms only skills a line of your resume proves; tap one to undo it. " : ""}CVTuner never adds a skill you haven't confirmed.${useAi && aiCurrent ? " Re-run AI after confirming skills." : ""}`}
+              >
+                <JdHighlight text={analyzed} keywords={result.keywords} />
+              </Skills>
+            ),
+          },
+          { id: "ats", label: "ATS check", icon: Gauge, node: ats ? <AtsCard report={ats} /> : null },
+          {
+            id: "letter",
+            label: "Cover letter",
+            icon: Mail,
+            node: (
               <CoverLetterCard
                 resume={tuned}
                 jd={analyzed}
@@ -566,12 +538,90 @@ export function TailorView({ profile, settings, setSettings, openJob, onSave, on
                 value={letter}
                 onChange={setLetter}
               />
-            </div>
-          </>
+            ),
+          },
+          { id: "design", label: "Design", icon: Palette, node: <Design settings={settings} setSettings={setSettings} className="card p-4 sm:p-5" /> },
+        ]}
+      />
+    </>
+  );
+}
+
+/** One of the three numbers that say how the application stands. Opens the pane that explains it. */
+function Stat({ label, value, note, meter, from, onClick }: { label: string; value: string; note: string; meter: number; from?: number; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="card hover:border-line flex min-w-0 flex-col gap-2 px-3 py-3 text-left transition-colors sm:px-4">
+      <span className="text-muted truncate text-xs font-medium">{label}</span>
+      <span className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-2xl leading-none font-semibold tracking-tight tabular-nums">{value}</span>
+        <span className="text-muted truncate text-xs">{note}</span>
+      </span>
+      <Meter value={meter} from={from} />
+    </button>
+  );
+}
+
+function Skills({
+  covered,
+  missing,
+  evidence,
+  onToggle,
+  note,
+  children,
+}: {
+  covered: KeywordMatch[];
+  missing: KeywordMatch[];
+  evidence: Record<string, string>;
+  onToggle: (k: KeywordMatch) => void;
+  note: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      {missing.length ? (
+        <Card title="Missing from your resume">
+          <p className="text-muted mb-3 text-sm">Tap the ones you really have, and they go in at the top of your skills.</p>
+          <div className="flex flex-wrap gap-2">
+            {missing.map((k) => (
+              <button
+                key={k.name}
+                type="button"
+                onClick={() => onToggle(k)}
+                aria-pressed={k.confirmed}
+                title={evidence[k.name] ? `Auto-confirmed. ${evidence[k.name]} Tap to undo.` : undefined}
+                className={`chip ${k.confirmed ? "chip--confirmed" : "chip--missing"}`}
+              >
+                {k.confirmed ? <Check size={14} aria-hidden /> : <Plus size={14} aria-hidden />}
+                {k.name}
+                {evidence[k.name] ? <span className="opacity-70">auto</span> : null}
+              </button>
+            ))}
+          </div>
+          <p className="text-muted mt-4 text-xs">{note}</p>
+        </Card>
+      ) : null}
+      <Card title="Already in your resume">
+        {covered.length ? (
+          <div className="flex flex-wrap gap-2">
+            {covered.map((k) => (
+              <span key={k.name} className="chip chip--ok">
+                {k.name}
+              </span>
+            ))}
+          </div>
         ) : (
-          <EmptyState />
+          <p className="text-muted text-sm">None of this job&apos;s skills were found in your resume. Check that your skills are filled in on Profile.</p>
         )}
-      </div>
+      </Card>
+      <Card title="Job description">
+        {/* the marking is not colour alone: say what each one means */}
+        <p className="text-muted mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+          <mark className="kw-covered">In your resume</mark>
+          <mark className="kw-missing">Missing</mark>
+          <mark className="kw-confirmed">Confirmed by you</mark>
+        </p>
+        {children}
+      </Card>
     </div>
   );
 }
@@ -584,6 +634,8 @@ function Changes({
   rejected,
   busy,
   onRerunAi,
+  voice,
+  onVoice,
 }: {
   suggestions: Suggestion[];
   onChange: (s: Suggestion, o: Override) => void;
@@ -592,115 +644,102 @@ function Changes({
   rejected: { text: string; reason: string }[];
   busy: boolean;
   onRerunAi?: () => void;
+  voice: Settings["voice"];
+  onVoice: (v: Settings["voice"]) => void;
 }) {
   const bullets = suggestions.filter((s) => s.kind === "add-bullet");
   const other = suggestions.filter((s) => s.kind !== "add-bullet");
   return (
-    <Card
-      title={
-        <span className="flex items-center gap-2">
-          Changes {aiLabel ? <Badge tone="brand">AI, {aiLabel.replace(" · ", " ")}</Badge> : <Badge>Rule engine</Badge>}
-        </span>
-      }
-      actions={
-        onRerunAi ? (
-          <Button variant="ghost" onClick={onRerunAi} disabled={busy}>
-            {busy ? "Writing…" : aiLabel ? "Re-run AI" : "Write with AI"}
-          </Button>
-        ) : (
-          <span className="text-muted text-xs">Untick anything you don&apos;t want</span>
-        )
-      }
-    >
-      {staleVoice ? <p className="text-warn mb-3 text-sm">You changed the voice. Re-run AI to rewrite these lines.</p> : null}
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Segmented
+          label="Sentence voice"
+          value={voice}
+          onChange={onVoice}
+          options={[
+            { value: "passive", label: "Passive voice" },
+            { value: "active", label: "Action verbs" },
+          ]}
+        />
+        <div className="flex items-center gap-2">
+          {aiLabel ? <Badge tone="brand">Written by AI</Badge> : <Badge>Rule engine</Badge>}
+          {onRerunAi ? (
+            <Button variant="ghost" onClick={onRerunAi} disabled={busy} title={aiLabel}>
+              <RefreshCw size={15} className={busy ? "animate-spin" : ""} aria-hidden /> {busy ? "Writing…" : aiLabel ? "Re-run AI" : "Write with AI"}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      {staleVoice ? (
+        <p className="note note--warn" role="status">
+          You changed the voice. Re-run AI to rewrite these lines.
+        </p>
+      ) : null}
+      {busy ? (
+        <div className="card flex flex-col gap-3 p-5" role="status">
+          <p className="text-sm font-medium">AI is matching your experience to this job…</p>
+          <div className="skeleton h-3.5 w-11/12" />
+          <div className="skeleton h-3.5 w-4/5" />
+          <div className="skeleton h-3.5 w-3/5" />
+        </div>
+      ) : null}
       {!suggestions.length ? (
-        <p className="text-muted text-sm">No safe changes found. Add more detail to your profile, or confirm missing skills you actually have.</p>
+        <p className="card text-muted p-5 text-sm">No safe changes found. Add more detail to your profile, or confirm missing skills you actually have.</p>
       ) : (
-        <ul className="flex flex-col">
+        <ul className={`flex flex-col gap-3 transition-opacity ${busy ? "pointer-events-none opacity-50" : ""}`}>
+          {other.map((s) => (
+            <li key={keyOf(s)}>
+              <label className={`card flex cursor-pointer items-start gap-3 p-4 ${s.accepted ? "" : "opacity-60"}`}>
+                <input type="checkbox" className="mt-0.5" checked={s.accepted} onChange={(e) => onChange(s, { accepted: e.target.checked })} />
+                <span className="min-w-0 flex-1 text-sm">
+                  <span className="block font-medium">
+                    {s.kind === "reorder-skills" ? "Put this job's skills first" : s.kind === "add-skills" ? "Add confirmed skills at the top" : s.kind === "summary" ? (s.replace ? "Replace the summary" : "Add to the summary") : null}
+                  </span>
+                  <span className="text-muted mt-0.5 block">{s.kind === "reorder-skills" ? `${s.order.slice(0, 6).join(", ")}…` : s.kind === "add-skills" ? s.skills.join(", ") : s.kind === "summary" ? s.text : null}</span>
+                </span>
+              </label>
+            </li>
+          ))}
           {bullets.map((s) =>
             s.kind === "add-bullet" ? (
-              <li key={keyOf(s)} className={`border-rule flex items-start gap-3 border-b py-4 first:pt-0 ${s.accepted ? "" : "opacity-55"}`}>
-                <input type="checkbox" className="mt-1" checked={s.accepted} onChange={(e) => onChange(s, { accepted: e.target.checked })} aria-label="Include this line" />
+              <li key={keyOf(s)} className={`card flex items-start gap-3 p-4 ${s.accepted ? "" : "opacity-60"}`}>
+                <input type="checkbox" className="mt-0.5" checked={s.accepted} onChange={(e) => onChange(s, { accepted: e.target.checked })} aria-label={`Include: ${s.text}`} />
                 <div className="min-w-0 flex-1">
                   <p className="text-muted mb-1.5 text-xs">
                     {/* core joins position and company with a middle dot; the page uses "at" */}
                     New line in <span className="text-ink font-medium">{s.targetLabel.replace(" · ", " at ")}</span>
                   </p>
-                  <textarea className="field min-h-[3.5rem] resize-y text-sm" value={s.text} onChange={(e) => onChange(s, { text: e.target.value })} aria-label="Edit the new line" />
+                  <textarea
+                    className="field field-sizing-content !min-h-0 resize-none"
+                    rows={1}
+                    value={s.text}
+                    onChange={(e) => onChange(s, { text: e.target.value })}
+                    aria-label="Edit the new line"
+                  />
                   <p className="text-muted mt-1.5 truncate text-xs" title={s.source}>
-                    From JD: “{s.source}”
+                    {s.source === "AI suggestion" ? "Written by AI from your experience" : `Because the job says “${s.source}”`}
                   </p>
                 </div>
               </li>
             ) : null,
           )}
-          {other.map((s) => (
-            <li key={keyOf(s)} className={`border-rule border-b py-4 last:border-b-0 ${s.accepted ? "" : "opacity-55"}`}>
-              <label className="flex items-start gap-3">
-                <input type="checkbox" className="mt-0.5" checked={s.accepted} onChange={(e) => onChange(s, { accepted: e.target.checked })} />
-                <span className="min-w-0 flex-1 text-sm">
-                  {s.kind === "reorder-skills" && (
-                    <>
-                      <span className="font-medium">Put this job&apos;s skills first:</span> <span className="text-muted">{s.order.slice(0, 6).join(", ")}…</span>
-                    </>
-                  )}
-                  {s.kind === "add-skills" && (
-                    <>
-                      <span className="font-medium">Add confirmed skills at the top:</span> {s.skills.join(", ")}
-                    </>
-                  )}
-                  {s.kind === "summary" && (
-                    <>
-                      <span className="font-medium">{s.replace ? "Replace summary with:" : "Add to summary:"}</span> <span className="text-muted">{s.text}</span>
-                    </>
-                  )}
-                </span>
-              </label>
-            </li>
-          ))}
         </ul>
       )}
       {rejected.length ? (
-        <details className="mt-3 text-sm">
-          <summary className="text-muted cursor-pointer text-xs">
+        <details className="card px-4 py-3 text-sm">
+          <summary className="font-medium">
             {rejected.length} AI line{rejected.length > 1 ? "s" : ""} removed by the truth check
           </summary>
-          <ul className="mt-2 flex flex-col gap-1.5">
+          <ul className="mt-2 flex flex-col gap-2">
             {rejected.map((r, i) => (
-              <li key={i} className="text-muted text-xs">
-                <span className="line-through">{r.text}</span>: {r.reason}
+              <li key={i} className="text-muted text-sm">
+                <span className="line-through">{r.text}</span>
+                <span className="block text-xs">{r.reason}</span>
               </li>
             ))}
           </ul>
         </details>
       ) : null}
-    </Card>
-  );
-}
-
-/** What belongs in this column, and the one action that fills it. Steps hung from hairlines. */
-function EmptyState() {
-  const steps = [
-    ["1", "Paste a job description or link", "Any role, any field. Links from Greenhouse, Lever, Ashby, Workable and most career pages are fetched for you."],
-    ["2", "Review the changes", "Lines are matched to your real experience by the rule engine, or by the AI provider you pick in Settings. Edit or untick anything."],
-    ["3", "Download resume and cover letter", "PDF or Word, fitted to 2 pages (3 at most), in eight templates."],
-  ];
-  return (
-    <Card title="Tune your resume for each job in a minute">
-      <ol className="flex flex-col">
-        {steps.map(([n, t, d]) => (
-          <li key={n} className="border-rule flex gap-4 border-b py-4 first:pt-0 last:border-b-0">
-            <span className="font-display text-section text-muted leading-none font-bold">{n}</span>
-            <div className="min-w-0">
-              <p className="font-medium">{t}</p>
-              <p className="text-muted text-sm">{d}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-      <p className="text-muted border-rule mt-4 border-t pt-4 text-xs">
-        The rule engine runs fully in your browser, no AI key needed. Add a free Gemini, Groq or OpenRouter key in Settings for AI rewriting.
-      </p>
-    </Card>
+    </div>
   );
 }

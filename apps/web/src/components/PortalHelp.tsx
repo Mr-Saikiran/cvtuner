@@ -39,26 +39,27 @@ export function PortalHelp({ url, onText, hasJsearch, onOpenSettings }: { url: s
   };
 
   return (
-    <div className="border-ink mb-3 border-2 p-3 text-sm" role="region" aria-label={`Bring in the ${name} job`}>
-      <p className="font-medium">{name} doesn&apos;t let apps read its job pages. Bring the job in yourself in two steps:</p>
-      <ol className="mt-2 flex flex-col gap-2">
+    <div className="card p-5 text-sm" role="region" aria-label={`Bring in the ${name} job`}>
+      <h2>Bring the job in from {name}</h2>
+      <p className="text-muted mt-1">{name} doesn&apos;t let apps read its job pages, so copy it over in two steps.</p>
+      <ol className="mt-4 flex flex-col gap-3">
         <li className="flex flex-wrap items-center gap-2">
-          <span className="code text-muted">1</span>
+          <StepNo n={1} />
           <a href={url} target="_blank" rel="noreferrer" className="btn">
             Open the job on {name} ↗
           </a>
-          <span className="text-muted text-xs">then press Ctrl+A and Ctrl+C (⌘A, ⌘C on Mac) to copy the page.</span>
+          <span className="text-muted">then press Ctrl+A and Ctrl+C (⌘A, ⌘C on Mac) to copy the page.</span>
         </li>
         <li className="flex flex-wrap items-center gap-2">
-          <span className="code text-muted">2</span>
+          <StepNo n={2} />
           <Button variant="primary" onClick={paste}>
             Paste the copied page
           </Button>
-          <span className="text-muted text-xs">CVTuner keeps only the job description.</span>
+          <span className="text-muted">CVTuner keeps only the job description.</span>
         </li>
       </ol>
-      {msg ? <p className="text-warn mt-2 text-xs">{msg}</p> : null}
-      <div className="border-rule mt-3 flex flex-col gap-2 border-t pt-3 text-xs">
+      {msg ? <p className="text-warn mt-3">{msg}</p> : null}
+      <div className="border-rule mt-5 flex flex-col gap-3 border-t pt-4">
         <ExtensionCard compact />
         <p>
           <span className="font-medium">Faster next time:</span> drag{" "}
@@ -71,7 +72,7 @@ export function PortalHelp({ url, onText, hasJsearch, onOpenSettings }: { url: s
         {!hasJsearch ? (
           <p className="text-muted">
             With a free JSearch key, links that include the job title are found automatically.{" "}
-            <button type="button" className="underline" onClick={onOpenSettings}>
+            <button type="button" className="link" onClick={onOpenSettings}>
               Add a key
             </button>
           </p>
@@ -79,4 +80,8 @@ export function PortalHelp({ url, onText, hasJsearch, onOpenSettings }: { url: s
       </div>
     </div>
   );
+}
+
+function StepNo({ n }: { n: number }) {
+  return <span className="bg-paper-2 grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold">{n}</span>;
 }

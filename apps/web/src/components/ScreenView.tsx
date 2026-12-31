@@ -3,7 +3,8 @@
 import { newId, parseResume, screenCandidates, type Resume } from "@cvtuner/core";
 import { useMemo, useRef, useState } from "react";
 import { downloadBlob } from "@/lib/files";
-import { Badge, Button, Card } from "./ui";
+import { Upload } from "lucide-react";
+import { Button, Card, Match, PageHead } from "./ui";
 
 interface Candidate {
   id: string;
@@ -61,18 +62,18 @@ export function ScreenView() {
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
-      <div className="flex flex-col gap-4">
-        <Card title={<span className="flex items-center gap-2">Screen candidates <Badge tone="brand">Recruiter</Badge></span>}>
-          <p className="text-muted mb-3 text-sm">A simple ATS: upload resumes, paste the job description, and candidates are ranked by how well they match.</p>
-          <textarea className="field min-h-40 text-[13px]" placeholder="Paste the job description" value={jd} onChange={(e) => setJd(e.target.value)} aria-label="Job description for screening" />
-          <label className="mt-3 flex flex-col gap-1 text-sm">
-            <span className="text-muted text-xs font-medium">Must-have skills (comma separated, optional)</span>
+    <>
+    <PageHead title="Screen candidates" sub="For recruiters: rank many resumes against one job" />
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:gap-6">
+        <Card title="The job">
+          <textarea className="field min-h-48 resize-y" placeholder="Paste the job description" value={jd} onChange={(e) => setJd(e.target.value)} aria-label="Job description for screening" />
+          <label className="mt-3 flex flex-col gap-1.5">
+            <span className="field-label">Must-have skills, separated by commas (optional)</span>
             <input className="field" value={mustHave} onChange={(e) => setMustHave(e.target.value)} placeholder="e.g. SAP, Negotiation" />
           </label>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button variant="primary" onClick={() => fileRef.current?.click()} disabled={!!progress}>
-              Upload resumes
+              <Upload size={16} aria-hidden /> Upload resumes
             </Button>
             {candidates.length ? (
               <Button
@@ -99,7 +100,7 @@ export function ScreenView() {
           />
           {progress ? <p className="text-muted mt-2 text-xs" role="status">{progress}</p> : null}
           {errors.length ? (
-            <details className="mt-2 text-xs text-warn">
+            <details className="text-warn mt-2 text-sm">
               <summary>{errors.length} file(s) could not be read</summary>
               {errors.map((e) => (
                 <p key={e}>{e}</p>
@@ -110,14 +111,13 @@ export function ScreenView() {
             Candidates missing a must-have skill are ranked lower. The resumes are kept only in this tab and are gone when you close it.
           </p>
         </Card>
-      </div>
 
       <Card
-        title={`Ranked candidates${ranked.length ? ` (${ranked.length})` : ""}`}
+        title={ranked.length ? `${ranked.length} candidate${ranked.length === 1 ? "" : "s"}, best match first` : "Candidates"}
         actions={ranked.length ? <Button onClick={exportCsv}>Export CSV</Button> : undefined}
       >
         {!ranked.length ? (
-          <p className="text-muted text-sm">{candidates.length ? "Paste a job description to rank the resumes." : "Upload PDF or Word resumes to start."}</p>
+          <p className="text-muted text-sm">{candidates.length ? "Paste a job description to rank the resumes." : "Upload PDF or Word resumes, up to 200 at a time, to see them ranked here."}</p>
         ) : (
           <div>
             <table className="spec spec--stack text-sm">
@@ -140,14 +140,13 @@ export function ScreenView() {
                       <p className="text-muted text-xs">{[c.headline, c.email].filter(Boolean).join(" · ") || c.fileName}</p>
                     </td>
                     <td data-label="Match">
-                      <span className={`code ${c.score >= 70 ? "" : c.score >= 45 ? "text-ink-2" : "text-warn"}`}>{c.score}%</span>
+                      <Match value={c.score} />
                     </td>
-                    <td data-label="Years" className="code">{c.years || "not stated"}</td>
-                    <td data-label="Missing" className="text-muted text-xs">{c.missing.slice(0, 4).join(", ") || "none"}</td>
+                    <td data-label="Years" className="code">{c.years || "–"}</td>
+                    <td data-label="Missing" className="text-muted text-xs">{c.missing.slice(0, 4).join(", ") || "Nothing"}</td>
                     <td data-label="Shortlist">
                       <input
                         type="checkbox"
-                        className="size-4"
                         checked={shortlist.has(c.id)}
                         onChange={(e) =>
                           setShortlist((prev) => {
@@ -168,5 +167,6 @@ export function ScreenView() {
         )}
       </Card>
     </div>
+    </>
   );
 }

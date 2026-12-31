@@ -2,34 +2,37 @@
 
 import { countPlaceholders, type Resume } from "@cvtuner/core";
 import type { DocStyle, FitResult } from "@cvtuner/render";
+import { Download, ExternalLink, FileText } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { downloadBlob, fileBase } from "@/lib/files";
-import { Button } from "./ui";
+import { PdfPages } from "./PdfPages";
+import { Button, IconButton } from "./ui";
 
 interface Props {
   resume: Resume;
   maxPages: 2 | 3;
-  keywords: string[];
-  protect: string[];
+  keywords?: string[];
+  protect?: string[];
   title?: string;
   company?: string;
   style?: DocStyle;
   onPages?: (pages: number) => void;
+  /** hold off drawing while the pane has never been needed */
+  empty?: boolean;
 }
 
-/**
- * The signature: the real rendered resume on a white plate, captioned in mono the way
- * the catalogue captions a sample. Renders in the browser, fitted to the page limit.
- */
-export function Preview({ resume, maxPages, keywords, protect, title, company, style, onPages }: Props) {
+const NONE: string[] = [];
+
+/** The real PDF, drawn as you edit and fitted to the page limit, with the downloads on top. */
+export function Preview({ resume, maxPages, keywords = NONE, protect = NONE, title, company, style, onPages, empty }: Props) {
   const [fit, setFit] = useState<FitResult | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = useRef(0);
 
   const key = JSON.stringify([resume, maxPages, keywords, protect, style]);
   useEffect(() => {
+    if (empty) return;
     const id = ++run.current;
     setBusy(true);
     const t = setTimeout(async () => {
@@ -41,112 +44,77 @@ export function Preview({ resume, maxPages, keywords, protect, title, company, s
         setFit(res);
         onPages?.(res.pages);
         setError(null);
-        setUrl((old) => {
-          if (old) URL.revokeObjectURL(old);
-          return URL.createObjectURL(new Blob([res.pdf as BlobPart], { type: "application/pdf" }));
-        });
       } catch (e) {
         if (id === run.current) setError((e as Error).message);
       } finally {
         if (id === run.current) setBusy(false);
       }
-    }, 500);
+    }, 450);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-
-  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
+  }, [key, empty]);
 
   const base = fileBase(resume.basics.name, company, title);
+  const blob = () => new Blob([fit!.pdf as BlobPart], { type: "application/pdf" });
 
   const downloadDocx = async () => {
     if (!fit) return;
     const { renderDocx } = await import("@cvtuner/render");
     downloadBlob(await renderDocx(fit.resume, fit.layout, style), `${base}.docx`);
   };
+  const openPdf = () => {
+    const url = URL.createObjectURL(blob());
+    window.open(url, "_blank");
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
 
+  const holes = countPlaceholders(resume);
   return (
-    <section className="card">
-      <div className="card-head">
-        <h2>
-          Preview
-          {busy ? <span className="text-muted ml-2 text-xs font-normal">updating</span> : null}
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="primary"
-            disabled={!fit}
-            onClick={() => fit && downloadBlob(new Blob([fit.pdf as BlobPart], { type: "application/pdf" }), `${base}.pdf`)}
-          >
-            Download PDF
-          </Button>
+    <section aria-label="Resume preview" className="lg:p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-muted text-sm" role="status">
+          {fit ? (
+            <>
+              <span className={`code ${fit.metTarget ? "text-ink" : "text-warn"}`}>
+                {fit.pages} of {maxPages} pages
+              </span>
+              {busy ? " · updating" : fit.droppedBullets ? ` · ${fit.droppedBullets} less relevant line${fit.droppedBullets > 1 ? "s" : ""} left out` : ""}
+            </>
+          ) : (
+            "Building the preview"
+          )}
+        </p>
+        <div className="flex items-center gap-2">
+          <IconButton icon={ExternalLink} label="Open the PDF in a new tab" disabled={!fit} onClick={openPdf} />
           <Button disabled={!fit} onClick={downloadDocx}>
-            Word
+            <FileText size={16} aria-hidden /> Word
+          </Button>
+          <Button variant="primary" disabled={!fit} onClick={() => fit && downloadBlob(blob(), `${base}.pdf`)}>
+            <Download size={16} aria-hidden /> Download PDF
           </Button>
         </div>
       </div>
 
-      {countPlaceholders(resume) ? (
-        <p className="bg-warn-soft border-b border-rule px-4 py-2 text-xs" role="status">
-          <span className="text-warn font-medium">
-            {countPlaceholders(resume)} placeholder{countPlaceholders(resume) > 1 ? "s" : ""} like [X%].
-          </span>{" "}
-          Replace {countPlaceholders(resume) > 1 ? "them" : "it"} with your real numbers in Changes before you send this.
+      {holes ? (
+        <p className="note note--warn mb-3" role="status">
+          <span>
+            <span className="text-warn font-medium">
+              {holes} placeholder{holes > 1 ? "s" : ""} like [X%].
+            </span>{" "}
+            Replace {holes > 1 ? "them" : "it"} with your real numbers before you send this.
+          </span>
         </p>
       ) : null}
       {error ? (
-        <div className="card-body">
-          <p className="text-sm" role="alert">
-            <span className="text-warn font-medium">The preview did not build.</span> {error}
-          </p>
-          <p className="text-muted mt-1 text-xs">Your profile is unchanged. Edit a line in Changes, or re-tune to try again.</p>
+        <div className="note note--warn mb-3" role="alert">
+          <span>
+            <span className="text-warn font-medium">The preview didn&apos;t build.</span> {error} Your resume is unchanged; edit a line to try again.
+          </span>
         </div>
-      ) : url ? (
-        <>
-          <iframe
-            src={`${url}#toolbar=0&navpanes=0&view=FitH`}
-            title="Resume preview"
-            className="sheet hidden h-[760px] w-full border-0 sm:block"
-          />
-          {/* phones cannot be trusted to render a PDF in a frame, so the sheet is
-              set in type instead of left as an empty box, and opens full screen */}
-          <div className="sheet p-6 sm:hidden">
-            <p className="font-display text-xl leading-tight font-bold">{resume.basics.name || "Your resume"}</p>
-            {resume.basics.label ? <p className="text-sm opacity-70">{resume.basics.label}</p> : null}
-            <p className="border-rule mt-4 border-t pt-3">
-              <a href={url} target="_blank" rel="noreferrer" className="btn">
-                Open the resume
-              </a>
-            </p>
-          </div>
-        </>
-      ) : (
-        <div className="p-4 sm:p-6">
-          <div className="skeleton mx-auto h-[420px] w-full max-w-[480px]" />
-          <p className="text-muted mt-3 text-center text-xs">Building the preview</p>
-        </div>
-      )}
+      ) : null}
 
-      {/* the caption bar: what this sheet is, at one to one */}
-      <div className="plate-caption">
-        <span className="text-muted">
-          {title ?? "Your resume"}
-          {company ? <span className="text-ink"> at {company}</span> : null}
-        </span>
-        <span className="flex items-center gap-3">
-          {fit && fit.droppedBullets > 0 ? (
-            <span className="text-muted">
-              {fit.droppedBullets} less relevant line{fit.droppedBullets > 1 ? "s" : ""} left out
-            </span>
-          ) : null}
-          {fit ? (
-            <span className={`code ${fit.metTarget ? "" : "text-warn"}`}>
-              {fit.pages} / {maxPages} page{maxPages > 1 ? "s" : ""}
-            </span>
-          ) : (
-            <span className="text-muted">fitting to {maxPages} pages</span>
-          )}
-        </span>
+      <div className="desk p-3 sm:p-5">
+        {fit ? <PdfPages data={fit.pdf} label={title ? `Resume for ${title}` : "Your resume"} onError={setError} /> : <div className="skeleton aspect-[1/1.414] w-full" />}
       </div>
     </section>
   );
