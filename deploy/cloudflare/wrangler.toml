@@ -2,8 +2,9 @@ name = "cvtuner"
 main = "worker.js"
 compatibility_date = "2026-10-31"
 
-# only /cvtuner* goes to Vercel; everything else on techswitch.in stays as it is
+# cvtuner.techswitch.in is the app; techswitch.in/cvtuner* moves there (its API still answers)
 routes = [
+  { pattern = "cvtuner.techswitch.in", custom_domain = true },
   { pattern = "techswitch.in/cvtuner*", zone_name = "techswitch.in" },
   { pattern = "www.techswitch.in/cvtuner*", zone_name = "techswitch.in" },
 ]
