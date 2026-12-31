@@ -20,7 +20,8 @@ export default {
         return Response.redirect(`https://${HOST}${rest}${url.search}`, 301);
       }
     } else if (url.pathname !== BASE && !url.pathname.startsWith(`${BASE}/`)) {
-      url.pathname = BASE + url.pathname;
+      // the app's home is /cvtuner (no trailing slash: Next.js would redirect /cvtuner/ to it)
+      url.pathname = url.pathname === "/" ? BASE : BASE + url.pathname;
     }
 
     const origin = new URL(env.ORIGIN);
@@ -29,11 +30,16 @@ export default {
     headers.set("X-Forwarded-Host", url.host);
     const res = await fetch(new Request(target, { method: request.method, headers, body: request.body, redirect: "manual" }));
 
-    // keep redirects on our host instead of bouncing users to *.vercel.app
+    // keep redirects on our host instead of bouncing users to *.vercel.app; on the subdomain,
+    // drop the /cvtuner prefix too, since /x is served as /cvtuner/x anyway
     const location = res.headers.get("Location");
     if (location) {
+      const to = new URL(location.replace(origin.origin, `https://${url.host}`), url);
+      if (url.hostname === HOST && to.host === HOST && (to.pathname === BASE || to.pathname.startsWith(`${BASE}/`))) {
+        to.pathname = to.pathname.slice(BASE.length) || "/";
+      }
       const out = new Response(res.body, res);
-      out.headers.set("Location", location.replace(origin.origin, `https://${url.host}`));
+      out.headers.set("Location", to.host === url.host ? to.pathname + to.search + to.hash : to.href);
       return out;
     }
     return withHomeBadge(res);
